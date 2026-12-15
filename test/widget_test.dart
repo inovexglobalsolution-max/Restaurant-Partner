@@ -23,6 +23,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
 
-    expect(find.text('Get Started'), findsOneWidget);
+    expect(find.text('Manage Orders Effortlessly'), findsOneWidget);
+    expect(find.text('Next'), findsOneWidget);
   });
 }

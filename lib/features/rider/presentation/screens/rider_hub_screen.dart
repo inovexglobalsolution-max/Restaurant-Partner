@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:restaurant_partner/app/config/demo_config.dart';
+// removed demo auto-assign
 import 'package:restaurant_partner/app/router/oxro_page_route.dart';
 import 'package:restaurant_partner/app/widgets/oxro_bottom_nav.dart';
 import 'package:restaurant_partner/features/rider/data/rider_models.dart';
@@ -30,37 +30,53 @@ class RiderHubScreen extends StatefulWidget {
 class _RiderHubScreenState extends State<RiderHubScreen> {
   RiderStage _stage = RiderStage.searching;
   RiderTracking? _tracking;
-  RiderTracking? _demo;
   RiderOrderDetails? _order;
   bool _refreshing = false;
   Timer? _poll;
-  Timer? _demoTimer;
 
-  RiderTracking? get _activeTracking => _tracking ?? _demo;
+  RiderTracking? get _activeTracking => _tracking;
 
   @override
   void initState() {
     super.initState();
     _refresh();
-    _poll = Timer.periodic(const Duration(seconds: 10), (_) => _refresh(silent: true));
-    if (kDemoRiderAutoAssign) {
-      _demoTimer = Timer(kDemoRiderAssignDelay, _autoAssignRider);
-    }
-  }
-
-  void _autoAssignRider() {
-    if (!mounted || _stage != RiderStage.searching || _tracking != null) return;
-    setState(() {
-      _demo = widget.repository.demoAssignedTracking();
-      _stage = RiderStage.assigned;
-    });
+    _poll = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _refresh(silent: true),
+    );
   }
 
   @override
   void dispose() {
     _poll?.cancel();
-    _demoTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _assignNearest() async {
+    final order = _order;
+    if (order == null) return;
+    final avail = await widget.repository.fetchAvailability();
+    if (!mounted) return;
+    if (avail.partners.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No riders available to assign right now.'),
+        ),
+      );
+      return;
+    }
+    final ok = await widget.repository.assignPartner(
+      order.id,
+      avail.partners.first.id,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not assign rider on the server.')),
+      );
+      return;
+    }
+    await _refresh(silent: true);
   }
 
   Future<void> _refresh({bool silent = false}) async {
@@ -69,16 +85,15 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
     final order = await widget.repository.fetchOrderDetails();
     RiderTracking? tracking;
     try {
-      tracking = await widget.repository.fetchTracking(order!.id);
+      tracking = await widget.repository.fetchTracking(order.id);
     } catch (_) {
       tracking = null;
     }
     final avail = await widget.repository.fetchAvailability();
     if (!mounted) return;
-    final effective = tracking ?? _demo;
     RiderStage stage = RiderStage.searching;
-    if (effective != null && effective.hasPartner) {
-      stage = effective.pickedUpAt != null
+    if (tracking != null && tracking.hasPartner) {
+      stage = tracking.pickedUpAt != null
           ? RiderStage.onTheWay
           : RiderStage.assigned;
     }
@@ -110,10 +125,7 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
               switchOutCurve: Curves.easeIn,
               layoutBuilder: (current, previous) => Stack(
                 fit: StackFit.expand,
-                children: [
-                  ...previous,
-                  ?current,
-                ],
+                children: [...previous, ?current],
               ),
               child: searching
                   ? _buildSearchingView(context)
@@ -195,8 +207,16 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            Image.asset('assets/images/rider/logo.png', height: 40, fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Icon(Icons.local_shipping_rounded, color: Colors.white, size: 32)),
+            Image.asset(
+              'assets/images/rider/logo.png',
+              height: 40,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const Icon(
+                Icons.local_shipping_rounded,
+                color: Colors.white,
+                size: 32,
+              ),
+            ),
             Align(
               alignment: Alignment.centerLeft,
               child: _HeaderCircleButton(
@@ -218,11 +238,13 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
   }
 
   Widget _buildHero() {
-    return Image.asset('assets/images/rider/hero_wave.png',
-        width: double.infinity,
-        fit: BoxFit.fitWidth,
-        alignment: Alignment.topCenter,
-        errorBuilder: (_, _, _) => const SizedBox(height: 120));
+    return Image.asset(
+      'assets/images/rider/hero_wave.png',
+      width: double.infinity,
+      fit: BoxFit.fitWidth,
+      alignment: Alignment.topCenter,
+      errorBuilder: (_, _, _) => const SizedBox(height: 120),
+    );
   }
 
   Widget _buildRiderBand(BuildContext context) {
@@ -254,21 +276,34 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                       shape: BoxShape.circle,
                       border: Border.all(color: const Color(0x40FFFFFF)),
                     ),
-                    child: const Icon(Icons.delivery_dining_rounded, color: Colors.white, size: 36),
+                    child: const Icon(
+                      Icons.delivery_dining_rounded,
+                      color: Colors.white,
+                      size: 36,
+                    ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Rider Details',
-                            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white)),
+                        const Text(
+                          'Rider Details',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           onTheWay
                               ? 'Rider has picked up your order'
                               : 'Rider is on the way to your restaurant',
-                          style: const TextStyle(fontSize: 12.5, color: Color(0xBFFFFFFF)),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xBFFFFFFF),
+                          ),
                         ),
                       ],
                     ),
@@ -287,11 +322,14 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
   }
 
   Widget _buildStatusPill(bool onTheWay) {
-    final eta = _activeTracking?.etaLabel ?? '${_activeTracking?.etaMinutes ?? 0} min';
+    final eta =
+        _activeTracking?.etaLabel ?? '${_activeTracking?.etaMinutes ?? 0} min';
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFFC8F5D6), Color(0xFFEFFCF3)]),
+        gradient: const LinearGradient(
+          colors: [Color(0xFFC8F5D6), Color(0xFFEFFCF3)],
+        ),
         borderRadius: BorderRadius.circular(30),
       ),
       child: Row(
@@ -299,15 +337,34 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
           Container(
             width: 20,
             height: 20,
-            decoration: const BoxDecoration(color: Color(0xFF16A34A), shape: BoxShape.circle),
-            child: const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+            decoration: const BoxDecoration(
+              color: Color(0xFF16A34A),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_rounded,
+              size: 14,
+              color: Colors.white,
+            ),
           ),
           const SizedBox(width: 10),
-          Text(onTheWay ? 'On The Way' : 'Rider Assigned',
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0E3B1F))),
+          Text(
+            onTheWay ? 'On The Way' : 'Rider Assigned',
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0E3B1F),
+            ),
+          ),
           const Spacer(),
-          Text('ETA: $eta',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0E3B1F))),
+          Text(
+            'ETA: $eta',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0E3B1F),
+            ),
+          ),
         ],
       ),
     );
@@ -325,14 +382,22 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
               child: CircularProgressIndicator(strokeWidth: 2.2, color: _navy),
             ),
             const SizedBox(width: 10),
-            const Text('Finding a Rider...',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: _ink)),
+            const Text(
+              'Finding a Rider...',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: _ink,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 6),
-        const Text('We are looking for the nearest available rider for this order.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12.5, color: _muted, height: 1.35)),
+        const Text(
+          'We are looking for the nearest available rider for this order.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12.5, color: _muted, height: 1.35),
+        ),
         const SizedBox(height: 14),
         if (_order != null) _buildOrderDetailsCard(),
         const SizedBox(height: 14),
@@ -341,6 +406,26 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
         _buildRobotTip(),
         const SizedBox(height: 16),
         _buildRefreshButton(),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _assignNearest,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFF0821D),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            icon: const Icon(Icons.delivery_dining_rounded),
+            label: const Text(
+              'Assign nearest rider',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -361,8 +446,14 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
             children: [
               Icon(Icons.restaurant_rounded, size: 18, color: _navy),
               SizedBox(width: 8),
-              Text('Order Details',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+              Text(
+                'Order Details',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: _ink,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -374,9 +465,11 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                   width: 54,
                   height: 54,
                   child: item?.imageAsset != null
-                      ? Image.asset(item!.imageAsset!,
+                      ? Image.asset(
+                          item!.imageAsset!,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => _foodFallback())
+                          errorBuilder: (_, _, _) => _foodFallback(),
+                        )
                       : _foodFallback(),
                 ),
               ),
@@ -385,12 +478,20 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item?.name ?? o.itemsSummary,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+                    Text(
+                      item?.name ?? o.itemsSummary,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: _ink,
+                      ),
+                    ),
                     if (item != null) ...[
                       const SizedBox(height: 2),
-                      Text('x ${item.quantity}',
-                          style: const TextStyle(fontSize: 12, color: _muted)),
+                      Text(
+                        'x ${item.quantity}',
+                        style: const TextStyle(fontSize: 12, color: _muted),
+                      ),
                     ],
                   ],
                 ),
@@ -400,11 +501,23 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Order ID',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _muted)),
+                  const Text(
+                    'Order ID',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: _muted,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text('#${o.id}',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: _ink)),
+                  Text(
+                    '#${o.id}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: _ink,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -447,11 +560,19 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                 Column(
                   children: [
                     Image.asset(
-                      r.$3 ? 'assets/images/rider/status_check_icon.png' : 'assets/images/rider/search_rider_icon.png',
+                      r.$3
+                          ? 'assets/images/rider/status_check_icon.png'
+                          : 'assets/images/rider/search_rider_icon.png',
                       width: 26,
                       height: 26,
                       fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => Icon(r.$3 ? Icons.check_circle_rounded : Icons.search_rounded, size: 22, color: _ink),
+                      errorBuilder: (_, _, _) => Icon(
+                        r.$3
+                            ? Icons.check_circle_rounded
+                            : Icons.search_rounded,
+                        size: 22,
+                        color: _ink,
+                      ),
                     ),
                     if (!last)
                       Container(
@@ -469,11 +590,19 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(r.$1,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
+                        Text(
+                          r.$1,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: _ink,
+                          ),
+                        ),
                         const SizedBox(height: 2),
-                        Text(r.$2,
-                            style: const TextStyle(fontSize: 11, color: _muted)),
+                        Text(
+                          r.$2,
+                          style: const TextStyle(fontSize: 11, color: _muted),
+                        ),
                       ],
                     ),
                   ),
@@ -495,18 +624,32 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
       ),
       child: Row(
         children: [
-          Image.asset('assets/images/rider/robot_tip.png', width: 62, height: 68, fit: BoxFit.contain,
-           errorBuilder: (_, _, _) => const Icon(Icons.smart_toy_rounded, size: 52, color: _ink)),
+          Image.asset(
+            'assets/images/rider/robot_tip.png',
+            width: 62,
+            height: 68,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) =>
+                const Icon(Icons.smart_toy_rounded, size: 52, color: _ink),
+          ),
           const SizedBox(width: 12),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Tip for Faster Assignment',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: _ink)),
+                Text(
+                  'Tip for Faster Assignment',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: _ink,
+                  ),
+                ),
                 SizedBox(height: 4),
-                Text('Keep your restaurant ready for quick pickup.',
-                    style: TextStyle(fontSize: 11.5, color: _muted, height: 1.3)),
+                Text(
+                  'Keep your restaurant ready for quick pickup.',
+                  style: TextStyle(fontSize: 11.5, color: _muted, height: 1.3),
+                ),
               ],
             ),
           ),
@@ -525,17 +668,35 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
           backgroundColor: const Color(0xFFDCE6FB),
           foregroundColor: _ink,
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
         child: _refreshing
-            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: _ink))
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: _ink),
+              )
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Image.asset('assets/images/rider/refresh_icon.png', width: 18, height: 18, fit: BoxFit.contain,
-                   errorBuilder: (_, _, _) => const Icon(Icons.refresh_rounded, size: 16, color: _ink)),
+                  Image.asset(
+                    'assets/images/rider/refresh_icon.png',
+                    width: 18,
+                    height: 18,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.refresh_rounded,
+                      size: 16,
+                      color: _ink,
+                    ),
+                  ),
                   const SizedBox(width: 8),
-                  const Text('Refresh', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                  const Text(
+                    'Refresh',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
                 ],
               ),
       ),
@@ -565,10 +726,20 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.key_rounded, size: 16, color: Color(0xFFE85D00)),
+                const Icon(
+                  Icons.key_rounded,
+                  size: 16,
+                  color: Color(0xFFE85D00),
+                ),
                 const SizedBox(width: 8),
-                Text('Pickup OTP: ${t.pickupOtp}',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFFE85D00))),
+                Text(
+                  'Pickup OTP: ${t.pickupOtp}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFE85D00),
+                  ),
+                ),
               ],
             ),
           ),
@@ -596,11 +767,18 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                 color: _softBlue,
                 border: Border.all(color: _softBorder, width: 3),
                 image: p.photoUrl != null
-                    ? DecorationImage(image: NetworkImage(p.photoUrl!), fit: BoxFit.cover)
+                    ? DecorationImage(
+                        image: NetworkImage(p.photoUrl!),
+                        fit: BoxFit.cover,
+                      )
                     : null,
               ),
               child: p.photoUrl == null
-                  ? const Icon(Icons.person_rounded, size: 44, color: Color(0xFF9FB3CF))
+                  ? const Icon(
+                      Icons.person_rounded,
+                      size: 44,
+                      color: Color(0xFF9FB3CF),
+                    )
                   : null,
             ),
             Positioned(
@@ -614,7 +792,11 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 2),
                 ),
-                child: const Icon(Icons.check_rounded, size: 10, color: Colors.white),
+                child: const Icon(
+                  Icons.check_rounded,
+                  size: 10,
+                  color: Colors.white,
+                ),
               ),
             ),
           ],
@@ -631,10 +813,16 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(p.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _ink)),
+                        Text(
+                          p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: _ink,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         FittedBox(
                           fit: BoxFit.scaleDown,
@@ -642,12 +830,27 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.star_rounded, size: 16, color: Color(0xFFFFB300)),
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 16,
+                                color: Color(0xFFFFB300),
+                              ),
                               const SizedBox(width: 3),
-                              Text('${p.rating ?? 4.8}',
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
-                              Text(' (${_formatCount(p.completedDeliveries ?? 0)} deliveries)',
-                                  style: const TextStyle(fontSize: 12, color: _muted)),
+                              Text(
+                                '${p.rating ?? 4.8}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: _ink,
+                                ),
+                              ),
+                              Text(
+                                ' (${_formatCount(p.completedDeliveries ?? 0)} deliveries)',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: _muted,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -669,7 +872,11 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                   _CircleAction(
                     icon: Icons.chat_bubble_rounded,
                     label: 'Chat',
-                    onTap: () => showRiderChatSheet(context, widget.repository, _order!.id),
+                    onTap: () => showRiderChatSheet(
+                      context,
+                      widget.repository,
+                      _order!.id,
+                    ),
                   ),
                 ],
               ),
@@ -683,12 +890,20 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(p.vehicleNumber ?? '—',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
-                        Text(p.vehicleType ?? 'Bike',
-                            style: const TextStyle(fontSize: 12, color: _muted)),
+                        Text(
+                          p.vehicleNumber ?? '—',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: _ink,
+                          ),
+                        ),
+                        Text(
+                          p.vehicleType ?? 'Bike',
+                          style: const TextStyle(fontSize: 12, color: _muted),
+                        ),
                       ],
                     ),
                   ),
@@ -714,27 +929,50 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
           Container(
             width: 42,
             height: 42,
-            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-            child: const Icon(Icons.location_on_rounded, size: 24, color: _navy),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.location_on_rounded,
+              size: 24,
+              color: _navy,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(onTheWay ? 'Heading to your customer' : 'Arriving at your restaurant',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+                Text(
+                  onTheWay
+                      ? 'Heading to your customer'
+                      : 'Arriving at your restaurant',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: _ink,
+                  ),
+                ),
                 const SizedBox(height: 3),
                 Text(
-                    t.distanceKm != null
-                        ? 'in ${_etaText(t)} • ${t.distanceKm!.toStringAsFixed(1)} km'
-                        : 'in ${_etaText(t)}',
-                    style: const TextStyle(fontSize: 12, color: _muted)),
+                  t.distanceKm != null
+                      ? 'in ${_etaText(t)} • ${t.distanceKm!.toStringAsFixed(1)} km'
+                      : 'in ${_etaText(t)}',
+                  style: const TextStyle(fontSize: 12, color: _muted),
+                ),
               ],
             ),
           ),
           InkWell(
-            onTap: () => pushScreen(context, RiderTrackLiveScreen(tracking: t, repository: widget.repository, orderId: _order?.id)),
+            onTap: () => pushScreen(
+              context,
+              RiderTrackLiveScreen(
+                tracking: t,
+                repository: widget.repository,
+                orderId: _order?.id,
+              ),
+            ),
             borderRadius: BorderRadius.circular(12),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -747,7 +985,14 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                 children: [
                   Icon(Icons.navigation_rounded, size: 20, color: _navy),
                   SizedBox(height: 2),
-                  Text('Track', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _navy)),
+                  Text(
+                    'Track',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: _navy,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -815,16 +1060,28 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(title,
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink)),
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _ink,
+                        ),
+                      ),
                     ),
                     if (hasTime)
-                      Text(time, style: const TextStyle(fontSize: 12, color: _muted)),
+                      Text(
+                        time,
+                        style: const TextStyle(fontSize: 12, color: _muted),
+                      ),
                   ],
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
-                  Text(subtitle, style: const TextStyle(fontSize: 11.5, color: _muted)),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11.5, color: _muted),
+                  ),
                 ],
               ],
             ),
@@ -838,7 +1095,10 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
     return Container(
       width: 28,
       height: 28,
-      decoration: const BoxDecoration(color: Color(0xFF16A34A), shape: BoxShape.circle),
+      decoration: const BoxDecoration(
+        color: Color(0xFF16A34A),
+        shape: BoxShape.circle,
+      ),
       child: const Icon(Icons.check_rounded, size: 18, color: Colors.white),
     );
   }
@@ -848,13 +1108,24 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
       width: 28,
       height: 28,
       decoration: const BoxDecoration(color: _navy, shape: BoxShape.circle),
-      child: const Icon(Icons.two_wheeler_rounded, size: 17, color: Colors.white),
+      child: const Icon(
+        Icons.two_wheeler_rounded,
+        size: 17,
+        color: Colors.white,
+      ),
     );
   }
 
   Widget _buildViewLocationButton(BuildContext context, RiderTracking t) {
     return InkWell(
-      onTap: () => pushScreen(context, RiderTrackLiveScreen(tracking: t, repository: widget.repository, orderId: _order?.id)),
+      onTap: () => pushScreen(
+        context,
+        RiderTrackLiveScreen(
+          tracking: t,
+          repository: widget.repository,
+          orderId: _order?.id,
+        ),
+      ),
       borderRadius: BorderRadius.circular(30),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
@@ -867,9 +1138,15 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
             Icon(Icons.location_on_rounded, size: 20, color: _navy),
             SizedBox(width: 8),
             Expanded(
-              child: Text('View Live Location',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _navy)),
+              child: Text(
+                'View Live Location',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: _navy,
+                ),
+              ),
             ),
             Icon(Icons.chevron_right_rounded, size: 22, color: _navy),
           ],
@@ -931,15 +1208,25 @@ class _CircleAction extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Text(label,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+        ),
       ],
     );
   }
 }
 
 class _HeaderCircleButton extends StatelessWidget {
-  const _HeaderCircleButton({required this.icon, this.onTap, this.showDot = false});
+  const _HeaderCircleButton({
+    required this.icon,
+    this.onTap,
+    this.showDot = false,
+  });
 
   final IconData icon;
   final VoidCallback? onTap;

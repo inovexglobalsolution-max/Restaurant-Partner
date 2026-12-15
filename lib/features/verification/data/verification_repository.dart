@@ -69,6 +69,11 @@ class LocalVerificationRepository implements VerificationRepository {
     return null;
   }
 
+  Future<void> saveSubmission(VerificationSubmission submission) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_submissionKey, jsonEncode(submission.toJson()));
+  }
+
   @override
   Future<VerificationSubmission> submit(VerificationDraft draft) async {
     final submission = VerificationSubmission(
@@ -76,8 +81,8 @@ class LocalVerificationRepository implements VerificationRepository {
       submittedAt: DateTime.now(),
       status: VerificationStatus.pending,
     );
+    await saveSubmission(submission);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_submissionKey, jsonEncode(submission.toJson()));
     await prefs.remove(_draftKey);
     await prefs.remove(_wizardStepKey);
     return submission;

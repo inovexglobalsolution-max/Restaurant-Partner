@@ -59,7 +59,7 @@ void main() {
         await pumpUntilWelcome(tester);
 
         expect(find.text('Restaurant Partner'), findsOneWidget);
-        expect(find.text('Get Started'), findsOneWidget);
+        expect(find.text('Next'), findsOneWidget);
       },
     );
   }

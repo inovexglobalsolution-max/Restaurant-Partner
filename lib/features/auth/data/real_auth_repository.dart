@@ -1,6 +1,6 @@
 import 'package:google_sign_in/google_sign_in.dart';
 
-import '../../../../app/api/partner_api.dart';
+import '../../../app/api/partner_api.dart';
 import 'auth_repository.dart';
 
 class GoogleSignupRequiredException implements Exception {
@@ -24,6 +24,15 @@ class RealAuthRepository implements AuthRepository {
   static bool get googleConfigured =>
       _googleServerClientId.isNotEmpty &&
       !_googleServerClientId.contains('<paste');
+
+  @override
+  Future<void> requestPasswordReset({required String email}) async {
+    try {
+      await PartnerApi.post('/partner/v1/auth/forgot-password', {'email': email});
+    } on PartnerApiException catch (e) {
+      throw AuthException(_messageOf(e));
+    }
+  }
 
   @override
   Future<void> sendLoginOtp({required String email}) async {

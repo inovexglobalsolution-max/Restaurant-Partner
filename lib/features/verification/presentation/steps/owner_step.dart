@@ -28,6 +28,7 @@ class OwnerStep extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const StepHeading(
+            art: 'legal_verification.png',
             title: 'Owner Details',
             subtitle: 'Who owns this restaurant? We verify the owner along with the business.',
           ),

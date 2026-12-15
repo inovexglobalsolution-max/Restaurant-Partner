@@ -4,18 +4,15 @@ import '../../../../app/router/oxro_page_route.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../data/verification_models.dart';
 import '../../data/verification_repository.dart';
+import '../../data/api_verification_repository.dart';
 import '../widgets/status_pill.dart';
 import 'documentation_verification_screen.dart';
 
 class DocumentationStatusScreen extends StatefulWidget {
-  const DocumentationStatusScreen({
-    super.key,
-    this.submission,
-    VerificationRepository? repository,
-  }) : _repository = repository ?? const LocalVerificationRepository();
+  const DocumentationStatusScreen({super.key, this.submission, this.repository});
+  final VerificationRepository? repository;
 
   final VerificationSubmission? submission;
-  final VerificationRepository _repository;
 
   @override
   State<DocumentationStatusScreen> createState() =>
@@ -38,7 +35,8 @@ class _DocumentationStatusScreenState extends State<DocumentationStatusScreen> {
   }
 
   Future<void> _load() async {
-    final submission = await widget._repository.submission();
+    final repo = widget.repository ?? const ApiVerificationRepository();
+    final submission = await repo.submission();
     if (!mounted) return;
     setState(() {
       _submission = submission;

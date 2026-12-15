@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:restaurant_partner/features/orders/data/order_models.dart';
 
 enum RiderStage { searching, assigned, onTheWay }
@@ -91,30 +93,68 @@ class RiderTracking {
     double? d(Object? v) => v is num ? v.toDouble() : double.tryParse('$v');
     int? i(Object? v) => v is num ? v.toInt() : int.tryParse('$v');
     final p = m['partner'];
+    final partnerLat = d(
+      m['partnerLocation'] is Map
+          ? (m['partnerLocation'] as Map)['latitude']
+          : null,
+    );
+    final partnerLng = d(
+      m['partnerLocation'] is Map
+          ? (m['partnerLocation'] as Map)['longitude']
+          : null,
+    );
+    final customerLat = d(
+      m['customerCoordinates'] is Map
+          ? (m['customerCoordinates'] as Map)['latitude']
+          : null,
+    );
+    final customerLng = d(
+      m['customerCoordinates'] is Map
+          ? (m['customerCoordinates'] as Map)['longitude']
+          : null,
+    );
+    double? distance = d(m['distanceKm'] ?? m['distance_km'] ?? m['distance']);
+    if (distance == null &&
+        partnerLat != null &&
+        partnerLng != null &&
+        customerLat != null &&
+        customerLng != null) {
+      distance = _haversineKm(partnerLat, partnerLng, customerLat, customerLng);
+    }
     return RiderTracking(
       status: (m['status'] as String?) ?? '',
       partner: p is Map<String, dynamic> ? RiderPartner.fromJson(p) : null,
-      partnerLat: d(m['partnerLocation'] is Map
-          ? (m['partnerLocation'] as Map)['latitude']
-          : null),
-      partnerLng: d(m['partnerLocation'] is Map
-          ? (m['partnerLocation'] as Map)['longitude']
-          : null),
-      customerLat: d(m['customerCoordinates'] is Map
-          ? (m['customerCoordinates'] as Map)['latitude']
-          : null),
-      customerLng: d(m['customerCoordinates'] is Map
-          ? (m['customerCoordinates'] as Map)['longitude']
-          : null),
+      partnerLat: partnerLat,
+      partnerLng: partnerLng,
+      customerLat: customerLat,
+      customerLng: customerLng,
       etaMinutes: i(m['estimatedArrivalMinutes']),
       etaLabel: m['etaLabel'] as String?,
-      distanceKm: d(m['distanceKm'] ?? m['distance_km'] ?? m['distance']),
+      distanceKm: distance,
       acceptedAt: m['acceptedAt'] as String?,
       assignedAt: m['assignedAt'] as String?,
       pickedUpAt: m['pickedUpAt'] as String?,
       deliveredAt: m['deliveredAt'] as String?,
       pickupOtp: (m['pickupOtp'] ?? m['pickup_otp'])?.toString(),
     );
+  }
+
+  static double _haversineKm(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
+    const earthRadiusKm = 6371.0;
+    final dLat = (lat2 - lat1) * math.pi / 180.0;
+    final dLon = (lon2 - lon1) * math.pi / 180.0;
+    final a =
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1 * math.pi / 180.0) *
+            math.cos(lat2 * math.pi / 180.0) *
+            math.sin(dLon / 2) *
+            math.sin(dLon / 2);
+    return earthRadiusKm * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
   }
 }
 
@@ -141,4 +181,31 @@ class RiderOrderDetails {
   final List<OrderItem> items;
 
   OrderItem? get firstItem => items.isEmpty ? null : items.first;
+}
+
+class RiderMessage {
+  const RiderMessage({
+    required this.id,
+    required this.senderRole,
+    required this.body,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String senderRole;
+  final String body;
+  final String createdAt;
+
+  bool get fromPartner => senderRole == 'partner';
+
+  static RiderMessage? fromJson(Map<String, dynamic> m) {
+    final body = (m['body'] ?? '').toString();
+    if (body.trim().isEmpty) return null;
+    return RiderMessage(
+      id: (m['id'] ?? '').toString(),
+      senderRole: (m['senderRole'] ?? '').toString(),
+      body: body,
+      createdAt: (m['createdAt'] ?? '').toString(),
+    );
+  }
 }

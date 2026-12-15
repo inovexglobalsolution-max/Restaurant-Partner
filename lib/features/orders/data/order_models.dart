@@ -45,6 +45,20 @@ class OrderItem {
   final String? imageAsset;
 
   double get lineTotal => unitPrice * quantity;
+
+  factory OrderItem.fromJson(Map<String, dynamic> json) {
+    final rawQuantity = json['qty'] ?? json['quantity'] ?? 1;
+    final rawPrice = json['unitPrice'] ?? json['price'] ?? 0;
+    return OrderItem(
+      name: (json['name'] ?? json['dishName'] ?? '').toString(),
+      quantity: rawQuantity is num
+          ? rawQuantity.toInt()
+          : int.tryParse('$rawQuantity') ?? 1,
+      unitPrice: rawPrice is num
+          ? rawPrice.toDouble()
+          : double.tryParse('$rawPrice') ?? 0,
+    );
+  }
 }
 
 class PartnerOrder {
@@ -73,6 +87,59 @@ class PartnerOrder {
   int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
 
   String get itemsSummary => items.map((e) => e.name).join(', ');
+
+  factory PartnerOrder.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['products'] ?? json['items'];
+    final items = rawItems is List
+        ? rawItems
+            .whereType<Map>()
+            .map((item) => OrderItem.fromJson(Map<String, dynamic>.from(item)))
+            .toList()
+        : const <OrderItem>[];
+    final rawTime = json['createdAt'] ?? json['date'] ?? json['placedAt'];
+    final placedAt = DateTime.tryParse('$rawTime') ?? DateTime.now();
+    final rawAddress = json['deliveryAddressSnapshot'];
+    final address = rawAddress is Map
+        ? Map<String, dynamic>.from(rawAddress)
+        : const <String, dynamic>{};
+    final statusText = (json['status'] ?? '').toString().toLowerCase();
+    final status = switch (statusText) {
+      'shipped' || 'preparing' => OrderStatus.preparing,
+      'delivered' || 'complete' || 'completed' => OrderStatus.delivered,
+      'cancelled' || 'canceled' || 'rejected' => OrderStatus.rejected,
+      _ => OrderStatus.newOrder,
+    };
+    final stage = switch (statusText) {
+      'processing' || 'new' || 'placed' => OrderStage.accepted,
+      'shipped' => OrderStage.preparing,
+      'outfordelivery' || 'foodready' => OrderStage.foodReady,
+      'delivered' || 'complete' || 'completed' => OrderStage.handedToRider,
+      _ => OrderStage.accepted,
+    };
+    final method = (json['paymentMethod'] ?? '').toString().toLowerCase();
+    final paymentMethod = switch (method) {
+      'cod' || 'cash' => 'Cash on Delivery',
+      'upi' => 'UPI',
+      'card' => 'Card',
+      '' => '—',
+      _ => method.toUpperCase(),
+    };
+    return PartnerOrder(
+      id: (json['id'] ?? json['orderId'] ?? '').toString(),
+      items: items,
+      placedAt: placedAt,
+      customerName: (json['customerName'] ??
+              address['name'] ??
+              address['fullName'] ??
+              'Customer')
+          .toString(),
+      customerPhone:
+          (json['customerPhone'] ?? address['phone'] ?? '').toString(),
+      paymentMethod: paymentMethod,
+      status: status,
+      stage: stage,
+    );
+  }
 
   PartnerOrder copyWith({OrderStatus? status, OrderStage? stage}) =>
       PartnerOrder(

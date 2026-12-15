@@ -1,5 +1,6 @@
 class MenuItem {
   const MenuItem({
+    this.id = '',
     required this.name,
     required this.price,
     required this.category,
@@ -10,6 +11,7 @@ class MenuItem {
     this.isAvailable = true,
   });
 
+  final String id;
   final String name;
   final double price;
   final String category;
@@ -20,6 +22,7 @@ class MenuItem {
   final bool isAvailable;
 
   MenuItem copyWith({
+    String? id,
     String? name,
     double? price,
     String? category,
@@ -31,6 +34,7 @@ class MenuItem {
     bool? isAvailable,
   }) {
     return MenuItem(
+      id: id ?? this.id,
       name: name ?? this.name,
       price: price ?? this.price,
       category: category ?? this.category,
@@ -41,6 +45,35 @@ class MenuItem {
       isAvailable: isAvailable ?? this.isAvailable,
     );
   }
+
+  factory MenuItem.fromJson(Map<String, dynamic> json) {
+    final rawPrice = json['price'] ?? 0;
+    final rawOrders = json['orders'] ?? 0;
+    final rawGst = json['gstPercent'] ?? json['gst_percent'] ?? 1.0;
+    final image = (json['imageAsset'] ?? json['imageUrl'] ?? '').toString();
+    return MenuItem(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      price: rawPrice is num ? rawPrice.toDouble() : double.tryParse('$rawPrice') ?? 0,
+      category: (json['category'] ?? 'Veg').toString(),
+      orders: rawOrders is num ? rawOrders.toInt() : int.tryParse('$rawOrders') ?? 0,
+      imageAsset: image.isEmpty ? 'assets/images/dashboard/dish_biryani.png' : image,
+      gstPercent: rawGst is num ? rawGst.toDouble() : double.tryParse('$rawGst') ?? 1.0,
+      isAvailable: json['isAvailable'] is bool ? json['isAvailable'] as bool : true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'price': price,
+        'category': category,
+        'orders': orders,
+        'imageAsset': imageAsset,
+        'imageUrl': imagePath,
+        'gstPercent': gstPercent,
+        'isAvailable': isAvailable,
+      };
 
   static const fallbackMenuItems = <MenuItem>[
     MenuItem(

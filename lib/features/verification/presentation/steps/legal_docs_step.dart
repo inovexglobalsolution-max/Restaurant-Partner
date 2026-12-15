@@ -28,6 +28,7 @@ class LegalDocsStep extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const StepHeading(
+            art: 'legal_verification.png',
             title: 'Legal Business Documents',
             subtitle: 'Upload your GST, FSSAI and registration proofs — these are mandatory.',
           ),

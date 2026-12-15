@@ -17,7 +17,7 @@ class AddEditDishScreen extends StatefulWidget {
   });
 
   final List<MenuItem> initialItems;
-  final void Function(MenuItem item, String? originalName) onSave;
+  final void Function(MenuItem item, String? originalId) onSave;
 
   @override
   State<AddEditDishScreen> createState() => _AddEditDishScreenState();
@@ -31,7 +31,7 @@ class _AddEditDishScreenState extends State<AddEditDishScreen> {
   final _imagePicker = ImagePicker();
 
   _DishMode _mode = _DishMode.add;
-  String? _editingOriginalName;
+  String? _editingOriginalId;
   String? _editingAsset;
   String? _editingImagePath;
 
@@ -118,7 +118,7 @@ class _AddEditDishScreenState extends State<AddEditDishScreen> {
 
   void _loadEditingItem(MenuItem item) {
     _mode = _DishMode.edit;
-    _editingOriginalName = item.name;
+    _editingOriginalId = item.id.isNotEmpty ? item.id : item.name;
     _editingAsset = item.imageAsset;
     _editingImagePath = item.imagePath;
 
@@ -131,7 +131,7 @@ class _AddEditDishScreenState extends State<AddEditDishScreen> {
   }
 
   void _clearForm() {
-    _editingOriginalName = null;
+    _editingOriginalId = null;
     _editingAsset = null;
     _editingImagePath = null;
     _editingOrders = 0;
@@ -215,7 +215,7 @@ class _AddEditDishScreenState extends State<AddEditDishScreen> {
         : double.parse(_gstPreset);
 
     final isEdit = _mode == _DishMode.edit;
-    final originalName = isEdit ? _editingOriginalName : null;
+    final originalId = isEdit ? _editingOriginalId : null;
     final item = MenuItem(
       name: _nameController.text.trim(),
       price: price,
@@ -227,7 +227,7 @@ class _AddEditDishScreenState extends State<AddEditDishScreen> {
       isAvailable: _isAvailable,
     );
 
-    widget.onSave(item, originalName);
+    widget.onSave(item, originalId);
     Navigator.of(context).pop();
   }
 
@@ -421,7 +421,7 @@ class _AddEditDishScreenState extends State<AddEditDishScreen> {
 
   Widget _buildEditSelector() {
     return DropdownButtonFormField<String>(
-      initialValue: _editingOriginalName,
+      initialValue: _editingOriginalId,
       decoration: _inputDecoration(hintText: 'Select a dish'),
       items: [
         for (final item in widget.initialItems)

@@ -1,4 +1,4 @@
-import '../../../../app/session/session_service.dart';
+import '../../../app/session/session_service.dart';
 import 'auth_repository.dart';
 
 class MockAuthRepository implements AuthRepository {
@@ -13,6 +13,11 @@ class MockAuthRepository implements AuthRepository {
     'city': 'Chennai',
     'emailVerified': true,
   };
+
+  @override
+  Future<void> requestPasswordReset({required String email}) async {
+    await sendLoginOtp(email: email);
+  }
 
   @override
   Future<void> sendLoginOtp({required String email}) async {

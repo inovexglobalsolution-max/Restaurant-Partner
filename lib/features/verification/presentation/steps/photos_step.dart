@@ -23,9 +23,14 @@ class PhotosStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const StepHeading(
+            art: 'menu_cloche.png',
           title: 'Restaurant Business Photos',
           subtitle: 'Photos help customers and our team verify your outlet. Only the front view is mandatory.',
         ),
+        const Text('Example photos (illustrations only)', style: TextStyle(color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 8),
+        Row(children: [for (final file in ['kitchen_prep.jpg', 'packing_counter.jpg']) Expanded(child: Padding(padding: const EdgeInsets.all(3), child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.asset('assets/onboarding/$file', height: 82, fit: BoxFit.cover))))]),
+        const SizedBox(height: 12),
         twoCol(
           width: width,
           left: wiz.upload(

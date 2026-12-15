@@ -28,6 +28,7 @@ class BankStep extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const StepHeading(
+            art: 'bank_payout.png',
             title: 'Bank Account Verification',
             subtitle: 'Settlements are paid to this account. Details stay masked and secure.',
           ),

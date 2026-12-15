@@ -46,4 +46,25 @@ class DashboardRepository {
       return LiveOrder.fallback;
     }
   }
+
+  Future<bool?> fetchOpenStatus() async {
+    try {
+      final res = await PartnerApi.get('/partner/v1/restaurant/open-status');
+      final raw = res.body['isOpen'];
+      if (raw is bool) return raw;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> setOpenStatus(bool isOpen) async {
+    try {
+      final res = await PartnerApi.patch('/partner/v1/restaurant/open-status', {'isOpen': isOpen});
+      final raw = res.body['isOpen'];
+      return raw is bool ? raw : isOpen;
+    } catch (_) {
+      return !isOpen;
+    }
+  }
 }

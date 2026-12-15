@@ -9,6 +9,7 @@ class AuthException implements Exception {
 
 abstract interface class AuthRepository {
   Future<void> sendLoginOtp({required String email});
+  Future<void> requestPasswordReset({required String email});
 
   Future<({String token, Map<String, dynamic> partner})> verifyLoginOtp({
     required String email,

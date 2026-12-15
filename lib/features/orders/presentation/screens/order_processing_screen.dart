@@ -55,12 +55,14 @@ class _OrderProcessingScreenState extends State<OrderProcessingScreen> {
   @override
   Widget build(BuildContext context) {
     final order = widget.order;
-    final heroImage = order.items
-        .firstWhere(
-          (item) => item.imageAsset != null,
-          orElse: () => order.items.first,
-        )
-        .imageAsset;
+    final heroImage = order.items.isEmpty
+        ? null
+        : order.items
+            .firstWhere(
+              (item) => item.imageAsset != null,
+              orElse: () => order.items.first,
+            )
+            .imageAsset;
 
     return Scaffold(
       backgroundColor: OxroColors.pageBg,

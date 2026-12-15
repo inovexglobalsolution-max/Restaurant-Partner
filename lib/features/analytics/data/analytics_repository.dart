@@ -3,6 +3,15 @@ import '../../dashboard/data/dashboard_models.dart';
 
 enum AnalyticsRange { d7, d30, m1, m3 }
 
+extension AnalyticsRangeApi on AnalyticsRange {
+  String get backendRange => switch (this) {
+        AnalyticsRange.d7 => 'd7',
+        AnalyticsRange.d30 => 'd28',
+        AnalyticsRange.m1 => 'd28',
+        AnalyticsRange.m3 => 'm3',
+      };
+}
+
 class AnalyticsData {
   const AnalyticsData({
     required this.barValues,
@@ -29,7 +38,7 @@ class AnalyticsRepository {
   Future<AnalyticsData> fetchAnalytics(AnalyticsRange range) async {
     try {
       final res = await PartnerApi.get(
-        '/partner/v1/analytics?range=${range.name}',
+        '/partner/v1/analytics?range=${range.backendRange}',
       );
       final data = _fromJson(res.body, range);
       if (data != null) return data;
@@ -82,12 +91,12 @@ class AnalyticsRepository {
             topDishes: TopDish.fallbackList,
           ),
         AnalyticsRange.m1 => const AnalyticsData(
-            barValues: [620, 580, 710, 690],
-            barLabels: ['Jun', 'Jul', 'Aug', 'Sep'],
-            totalOrders: 2600,
-            totalRevenue: 742000,
-            revenueDeltaPct: 18,
-            ordersDeltaPct: 14,
+            barValues: [210, 340, 290, 410],
+            barLabels: ['W1', 'W2', 'W3', 'W4'],
+            totalOrders: 620,
+            totalRevenue: 183400,
+            revenueDeltaPct: 15,
+            ordersDeltaPct: 11,
             topDishes: TopDish.fallbackList,
           ),
         AnalyticsRange.m3 => const AnalyticsData(

@@ -10,10 +10,12 @@ import '../../../../app/widgets/oxro_bottom_nav.dart';
 import '../../../auth/presentation/screens/logout_success_screen.dart';
 import '../../../orders/presentation/screens/orders_screen.dart';
 import '../../../offers/presentation/screens/offers_screen.dart';
+import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../placeholders/presentation/screens/placeholder_screens.dart';
 import '../../../profile/presentation/screens/profile_screen.dart';
 import '../../data/dashboard_models.dart';
 import '../../data/dashboard_repository.dart';
+import '../../../notifications/data/notifications_repository.dart';
 import '../widgets/dashboard_charts.dart';
 
 class HomeDashboardScreen extends StatefulWidget {
@@ -36,6 +38,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   List<TopDish> _dishes = TopDish.fallbackList;
   LiveOrder _liveOrder = LiveOrder.fallback;
   String _filter = 'Today';
+  int _unreadCount = 0;
   Timer? _liveTimer;
   late final AnimationController _cardsController;
   late final List<Animation<double>> _cardFades;
@@ -68,10 +71,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     });
     _cardsController.forward();
     _loadAll();
+    _loadUnreadCount();
     _liveTimer = Timer.periodic(
       const Duration(seconds: 15),
       (_) => _refreshLiveOrder(),
     );
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final items = await const NotificationsRepository().fetchNotifications();
+      if (!mounted) return;
+      setState(() => _unreadCount = items.where((e) => !e.isRead).length);
+    } catch (_) {}
   }
 
   @override
@@ -91,16 +103,18 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     final pincode = (cached?['pincode'] as String?)?.trim();
     final hasAreaLocation =
         area != null && area.isNotEmpty && city != null && city.isNotEmpty;
+    final open = await widget.repository.fetchOpenStatus();
     setState(() {
       if (cachedName != null && cachedName.isNotEmpty) {
         _restaurant = cachedName;
       }
+      if (open != null) _isOpen = open;
       if (hasAreaLocation) {
         _locationLine1 = '$area, $city';
         final line2 = [
           if (state != null && state.isNotEmpty) state,
           if (pincode != null && pincode.isNotEmpty) pincode,
-        ].join(' · ');
+        ].join(' ? ');
         _locationLine2 = line2.isEmpty ? 'India' : line2;
       }
     });
@@ -152,6 +166,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     _buildHeader(context),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: _buildLiveOrders(),
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: _buildOverviewCard(),
                     ),
                     const SizedBox(height: 12),
@@ -163,11 +182,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: _buildSystemStatus(),
-                    ),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: _buildLiveOrders(),
                     ),
                     const SizedBox(height: 12),
                     Padding(
@@ -441,7 +455,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
       toggled: isOpen,
       label: isOpen ? 'Restaurant open' : 'Restaurant closed',
       child: GestureDetector(
-        onTap: () => setState(() => _isOpen = !_isOpen),
+        onTap: () async {
+          final next = !_isOpen;
+          setState(() => _isOpen = next);
+          final saved = await widget.repository.setOpenStatus(next);
+          if (!mounted) return;
+          if (saved != next) {
+            setState(() => _isOpen = saved);
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update open/closed status on the server.')));
+          }
+        },
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
           duration: duration,
@@ -563,7 +586,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
 
   Widget _bellButton(BuildContext context) {
     return InkResponse(
-      onTap: () => pushScreen(context, const NotificationsScreen()),
+      onTap: () async {
+        await pushScreen(context, const NotificationsScreen());
+        _loadUnreadCount();
+      },
       radius: 26,
       child: SizedBox(
         width: 46,
@@ -577,25 +603,26 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               color: Colors.white,
               size: 29,
             ),
-            Positioned(
-              top: 2,
-              right: 2,
-              child: Container(
-                width: 19,
-                height: 19,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFF3B30),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  '3',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+            if (_unreadCount > 0)
+              Positioned(
+                top: 2,
+                right: 2,
+                child: Container(
+                  width: 19,
+                  height: 19,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFFF3B30),
+                    shape: BoxShape.circle,
                   ),
-                ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    _unreadCount > 9 ? '9+' : '$_unreadCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
               ),
             ),
         ],
@@ -1370,7 +1397,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'All Systems Running Smoothly!',
+                  'Service health',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -1379,7 +1406,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'Your restaurant is active and ready to receive orders.',
+                  'Check live backend and database status.',
                   style: TextStyle(
                     fontSize: 10.5,
                     color: Color(0xFF3F5A4A),

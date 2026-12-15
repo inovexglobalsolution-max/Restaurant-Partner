@@ -116,7 +116,8 @@ class VerificationDraft {
     this.addrPin = '',
     this.addressProofType = 'Utility Bill',
     Map<String, VerificationDocument?>? documents,
-  }) : documents = documents ?? {};
+    Map<String, dynamic>? setupDetails,
+  }) : documents = documents ?? {}, setupDetails = setupDetails ?? {};
 
   String restaurantName;
   String ifsc;
@@ -154,6 +155,7 @@ class VerificationDraft {
   String addressProofType;
 
   final Map<String, VerificationDocument?> documents;
+  final Map<String, dynamic> setupDetails;
 
   Map<String, dynamic> toJson() => {
     'restaurantName': restaurantName,
@@ -187,6 +189,7 @@ class VerificationDraft {
     'addrPin': addrPin,
     'addressProofType': addressProofType,
     'documents': documents.map((k, v) => MapEntry(k, v?.toJson())),
+    'setupDetails': setupDetails,
   };
 
   factory VerificationDraft.fromJson(Map<String, dynamic> json) {
@@ -239,6 +242,7 @@ class VerificationDraft {
           ? 'Utility Bill'
           : s('addressProofType'),
       documents: parsedDocs,
+      setupDetails: Map<String, dynamic>.from(json['setupDetails'] as Map? ?? {}),
     );
   }
 }

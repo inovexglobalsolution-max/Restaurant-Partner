@@ -22,8 +22,8 @@ class OxroPageRoute<T> extends PageRouteBuilder<T> {
       );
 }
 
-void pushScreen(BuildContext context, Widget screen) {
-  Navigator.of(context).push(OxroPageRoute(builder: (_) => screen));
+Future<T?> pushScreen<T>(BuildContext context, Widget screen) {
+  return Navigator.of(context).push<T>(OxroPageRoute<T>(builder: (_) => screen));
 }
 
 void replaceScreen(BuildContext context, Widget screen) {

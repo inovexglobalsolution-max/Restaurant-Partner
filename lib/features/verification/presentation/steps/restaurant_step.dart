@@ -25,6 +25,7 @@ class RestaurantStep extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const StepHeading(
+            art: 'restaurant_storefront.png',
             title: 'Restaurant Details',
             subtitle: 'Tell us about your restaurant — this is what partners see as your business identity.',
           ),

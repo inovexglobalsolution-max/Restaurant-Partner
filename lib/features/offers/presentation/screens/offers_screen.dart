@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_colors.dart';
+import '../../data/offers_repository.dart';
 
 class _Offer {
   _Offer({
@@ -8,16 +9,43 @@ class _Offer {
     required this.detail,
     required this.icon,
     this.isActive = true,
+    this.id = '',
   });
 
   final String title;
   final String detail;
   final IconData icon;
+  final String id;
   bool isActive;
+
+  static _Offer fromPartnerOffer(PartnerOffer offer) {
+    final text = '${offer.title} ${offer.detail}'.toLowerCase();
+    final icon = text.contains('delivery')
+        ? Icons.delivery_dining_rounded
+        : text.contains('combo') || text.contains('weekend')
+        ? Icons.local_offer_rounded
+        : Icons.percent_rounded;
+    final detail = offer.detail.isNotEmpty
+        ? offer.detail
+        : offer.validUntil != null
+        ? 'Valid until ${offer.validUntil!.day}/${offer.validUntil!.month}/${offer.validUntil!.year}'
+        : offer.discountPercent != null
+        ? '${offer.discountPercent}% OFF'
+        : 'Limited period offer';
+    return _Offer(
+      id: offer.id,
+      title: offer.title,
+      detail: detail,
+      icon: icon,
+      isActive: offer.isActive,
+    );
+  }
 }
 
 class OffersScreen extends StatefulWidget {
-  const OffersScreen({super.key});
+  const OffersScreen({super.key, this.repository = const OffersRepository()});
+
+  final OffersRepository repository;
 
   @override
   State<OffersScreen> createState() => _OffersScreenState();
@@ -47,8 +75,8 @@ class _OffersScreenState extends State<OffersScreen>
   late final AnimationController _entrance;
   late final Animation<double> _bannerFade;
   late final Animation<Offset> _bannerSlide;
-  late final List<Animation<double>> _rowFades;
-  late final List<Animation<Offset>> _rowSlides;
+  late List<Animation<double>> _rowFades;
+  late List<Animation<Offset>> _rowSlides;
 
   @override
   void initState() {
@@ -65,6 +93,12 @@ class _OffersScreenState extends State<OffersScreen>
       begin: const Offset(0, 0.25),
       end: Offset.zero,
     ).animate(_bannerFade);
+    _buildRowAnimations();
+    _entrance.forward();
+    _loadOffers();
+  }
+
+  void _buildRowAnimations() {
     _rowFades = List.generate(_offers.length + 4, (i) {
       final start = 0.20 + i * 0.10;
       return CurvedAnimation(
@@ -80,7 +114,17 @@ class _OffersScreenState extends State<OffersScreen>
         end: Offset.zero,
       ).animate(_rowFades[i]),
     );
-    _entrance.forward();
+  }
+
+  Future<void> _loadOffers() async {
+    final offers = await widget.repository.fetchOffers();
+    if (!mounted) return;
+    setState(() {
+      _offers
+        ..clear()
+        ..addAll(offers.map(_Offer.fromPartnerOffer));
+      _buildRowAnimations();
+    });
   }
 
   @override
@@ -89,7 +133,15 @@ class _OffersScreenState extends State<OffersScreen>
     super.dispose();
   }
 
-  void _toggleOffer(_Offer offer, bool value) {
+  Future<void> _toggleOffer(_Offer offer, bool value) async {
+    final ok = await widget.repository.setActive(offer.id, value);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update offer on the server.')),
+      );
+      return;
+    }
     setState(() => offer.isActive = value);
   }
 
@@ -98,10 +150,13 @@ class _OffersScreenState extends State<OffersScreen>
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheetContext) => const _AddOfferSheet(),
+      builder: (sheetContext) => _AddOfferSheet(repository: widget.repository),
     );
     if (added == null || !mounted) return;
-    setState(() => _offers.insert(0, added));
+    setState(() {
+      _offers.insert(0, added);
+      _buildRowAnimations();
+    });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('"${added.title}" added to offers')),
     );
@@ -486,7 +541,9 @@ class _OffersScreenState extends State<OffersScreen>
 }
 
 class _AddOfferSheet extends StatefulWidget {
-  const _AddOfferSheet();
+  const _AddOfferSheet({required this.repository});
+
+  final OffersRepository repository;
 
   @override
   State<_AddOfferSheet> createState() => _AddOfferSheetState();
@@ -506,13 +563,29 @@ class _AddOfferSheetState extends State<_AddOfferSheet> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final title = _titleController.text.trim();
-    final discount = _discountController.text.trim();
+    final discountText = _discountController.text.trim().replaceAll('%', '').trim();
+    final discount = int.tryParse(discountText) ?? 0;
+    final created = await widget.repository.create(
+      title: title,
+      description: 'Valid for $_validityDays days',
+      discountPercent: discount,
+      validUntil: DateTime.now().add(Duration(days: _validityDays)),
+      isActive: _isActive,
+    );
+    if (!mounted) return;
+    if (created == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save offer on the server.')),
+      );
+      return;
+    }
     Navigator.of(context).pop(
       _Offer(
-        title: discount.isEmpty ? title : '$discount% OFF · $title',
+        id: created.id,
+        title: discount > 0 ? '$discount% OFF · $title' : title,
         detail: 'Valid for $_validityDays days',
         icon: Icons.local_offer_rounded,
         isActive: _isActive,

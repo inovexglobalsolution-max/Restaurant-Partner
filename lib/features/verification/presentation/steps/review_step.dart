@@ -22,6 +22,7 @@ class ReviewStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const StepHeading(
+            art: 'restaurant_storefront.png',
           title: 'Review & Submit',
           subtitle: 'Double-check every section. You can jump back to fix anything before submitting.',
         ),

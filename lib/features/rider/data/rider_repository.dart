@@ -1,8 +1,5 @@
-import 'dart:async';
-
-import 'package:restaurant_partner/app/api/partner_api.dart';
-import 'package:restaurant_partner/features/orders/data/order_models.dart';
-import 'package:restaurant_partner/features/orders/data/orders_repository.dart';
+import '../../../app/api/partner_api.dart';
+import '../../orders/data/orders_repository.dart';
 import 'rider_models.dart';
 
 class RiderRepository {
@@ -10,90 +7,118 @@ class RiderRepository {
 
   Future<RiderAvailability> fetchAvailability() async {
     try {
-      final res = await PartnerApi.get('/delivery-partners', requireAuth: false);
-      final raw = res.body['partners'];
-      final list = raw is List
-          ? raw
-              .whereType<Map>()
-              .map((m) => RiderPartner.fromJson(Map<String, dynamic>.from(m)))
-              .toList()
-          : <RiderPartner>[];
-      return RiderAvailability(list.length, list);
-    } catch (_) {
-      return const RiderAvailability(0, <RiderPartner>[]);
-    }
+      final res = await PartnerApi.get(
+        '/delivery-partners',
+        requireAuth: false,
+      );
+      final list = res.body['partners'];
+      if (list is List) {
+        final partners = list
+            .whereType<Map<String, dynamic>>()
+            .map(RiderPartner.fromJson)
+            .toList();
+        return RiderAvailability(partners.length, partners);
+      }
+    } catch (_) {}
+    return const RiderAvailability(0, <RiderPartner>[]);
   }
 
-  /// Returns the live-tracking payload for [orderId], or null on failure.
   Future<RiderTracking?> fetchTracking(String orderId) async {
     try {
       final res = await PartnerApi.get('/orders/$orderId/live-tracking');
+      if (res.body.isEmpty) return null;
       return RiderTracking.fromJson(res.body);
     } catch (_) {
       return null;
     }
   }
 
-  Future<RiderOrderDetails?> fetchOrderDetails() async {
+  Future<RiderOrderDetails> fetchOrderDetails({String? orderId}) async {
     try {
-      final orders = await const OrdersRepository().fetchOrders();
-      final candidate = orders.firstWhere(
-        (o) => o.status == OrderStatus.preparing || o.status == OrderStatus.newOrder,
-        orElse: () => orders.isNotEmpty ? orders.first : PartnerOrder.fallback.first,
-      );
+      const ordersRepo = OrdersRepository();
+      final orders = await ordersRepo.fetchOrders();
+      if (orders.isEmpty) {
+        return RiderOrderDetails(
+          id: orderId ?? 'OXR0000',
+          customerName: '',
+          itemsSummary: '',
+          total: 0,
+          placedAt: DateTime.now(),
+        );
+      }
+      final order = orderId == null
+          ? orders.first
+          : orders.firstWhere(
+              (item) => item.id == orderId,
+              orElse: () => orders.first,
+            );
       return RiderOrderDetails(
-        id: candidate.id,
-        customerName: candidate.customerName,
-        itemsSummary: candidate.itemsSummary,
-        total: candidate.total,
-        placedAt: candidate.placedAt,
-        items: candidate.items,
+        id: order.id,
+        customerName: order.customerName,
+        itemsSummary: order.itemsSummary,
+        total: order.total,
+        placedAt: order.placedAt,
+        items: order.items,
       );
     } catch (_) {
-      final fb = PartnerOrder.fallback.first;
       return RiderOrderDetails(
-        id: fb.id,
-        customerName: fb.customerName,
-        itemsSummary: fb.itemsSummary,
-        total: fb.total,
-        placedAt: fb.placedAt,
-        items: fb.items,
+        id: orderId ?? 'OXR0000',
+        customerName: '',
+        itemsSummary: '',
+        total: 0,
+        placedAt: DateTime.now(),
       );
     }
   }
 
-  /// A synthetic assigned-rider payload used by the demo flow so the hub can
-  /// transition from "Finding a Rider..." to the Rider Details view offline.
-  RiderTracking demoAssignedTracking() {
-    final now = DateTime.now();
-    return RiderTracking(
-      status: 'assigned',
-      partner: const RiderPartner(
-        id: 'demo-rider',
-        name: 'Arun Kumar',
-        phone: '+91 98401 23456',
-        rating: 4.8,
-        completedDeliveries: 1200,
-        vehicleType: 'Bike',
-        vehicleNumber: 'TN 09 BX 7421',
-      ),
-      etaMinutes: 5,
-      etaLabel: '5 min',
-      distanceKm: 1.8,
-      partnerLat: 13.0621,
-      partnerLng: 80.2455,
-      customerLat: 13.0850,
-      customerLng: 80.2793,
-      acceptedAt: now.subtract(const Duration(minutes: 1)).toIso8601String(),
-      assignedAt: now.toIso8601String(),
-      pickupOtp: '4821',
-    );
+  Future<bool> assignPartner(String orderId, String partnerId) async {
+    try {
+      await PartnerApi.post('/orders/$orderId/assign-partner', {
+        'partnerId': partnerId,
+      }, requireAuth: true);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<RiderMessage>> fetchMessages(String orderId) async {
+    try {
+      final res = await PartnerApi.get('/orders/$orderId/messages');
+      final raw = res.body['messages'];
+      if (raw is! List) return const <RiderMessage>[];
+      return raw
+          .whereType<Map>()
+          .map((item) => RiderMessage.fromJson(Map<String, dynamic>.from(item)))
+          .whereType<RiderMessage>()
+          .toList();
+    } catch (_) {
+      return const <RiderMessage>[];
+    }
   }
 
   Future<bool> sendMessage(String orderId, String body) async {
     try {
-      await PartnerApi.post('/orders/$orderId/messages',
-          {'body': body, 'senderRole': 'partner'});
+      await PartnerApi.post('/orders/$orderId/messages', {
+        'body': body,
+        'senderRole': 'partner',
+      }, requireAuth: true);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> setLocation(
+    String partnerId,
+    double latitude,
+    double longitude,
+  ) async {
+    try {
+      await PartnerApi.post('/delivery-partners/$partnerId/location', {
+        'latitude': latitude,
+        'longitude': longitude,
+      }, requireAuth: true);
       return true;
     } catch (_) {
       return false;

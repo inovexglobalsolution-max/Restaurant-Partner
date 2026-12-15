@@ -52,6 +52,44 @@ class PartnerApi {
         .timeout(timeout);
     return PartnerResponse.fromHttp(response);
   }
+
+  static Future<PartnerResponse> patch(
+    String path,
+    Map<String, dynamic> body, {
+    bool requireAuth = true,
+  }) async {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (requireAuth) {
+      final token = await SessionService.token();
+      if (token == null) {
+        throw PartnerApiException('UNAUTHENTICATED', 'Missing session token');
+      }
+      headers['Authorization'] = 'Bearer $token';
+    }
+    final response = await http
+        .patch(_uri(path), headers: headers, body: jsonEncode(body))
+        .timeout(timeout);
+    return PartnerResponse.fromHttp(response);
+  }
+
+  static Future<PartnerResponse> put(
+    String path,
+    Map<String, dynamic> body, {
+    bool requireAuth = true,
+  }) async {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (requireAuth) {
+      final token = await SessionService.token();
+      if (token == null) {
+        throw PartnerApiException('UNAUTHENTICATED', 'Missing session token');
+      }
+      headers['Authorization'] = 'Bearer $token';
+    }
+    final response = await http
+        .put(_uri(path), headers: headers, body: jsonEncode(body))
+        .timeout(timeout);
+    return PartnerResponse.fromHttp(response);
+  }
 }
 
 class PartnerResponse {

@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../data/menu_item.dart';
+import '../../data/menu_repository.dart';
 import 'add_edit_dish_screen.dart';
 
 enum _MenuFilter { all, veg, nonVeg }
 
 class ManageMenuScreen extends StatefulWidget {
-  const ManageMenuScreen({super.key});
+  const ManageMenuScreen({super.key, this.repository = const MenuRepository()});
+
+  final MenuRepository repository;
 
   @override
   State<ManageMenuScreen> createState() => _ManageMenuScreenState();
@@ -20,7 +23,23 @@ class _ManageMenuScreenState extends State<ManageMenuScreen> {
   _MenuFilter _filter = _MenuFilter.all;
   String _query = '';
 
-  List<MenuItem> _items = [...MenuItem.fallbackMenuItems];
+  List<MenuItem> _items = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final items = await widget.repository.fetchItems();
+    if (!mounted) return;
+    setState(() {
+      _items = items;
+      _loading = false;
+    });
+  }
 
   List<MenuItem> get _filteredItems {
     return _items.where((item) {
@@ -43,16 +62,18 @@ class _ManageMenuScreenState extends State<ManageMenuScreen> {
 
   String _formatPrice(double price) => '₹${price.toStringAsFixed(0)}';
 
-  void _toggleAvailability(MenuItem item) {
+  Future<void> _toggleAvailability(MenuItem item) async {
+    final next = item.copyWith(isAvailable: !item.isAvailable);
     setState(() {
-      _items = [
-        for (final current in _items)
-          if (current.name == item.name)
-            current.copyWith(isAvailable: !current.isAvailable)
-          else
-            current,
-      ];
+      _items = [for (final current in _items) current.id == item.id && item.id.isNotEmpty ? next : (current.id.isEmpty && current.name == item.name ? next : current)];
     });
+    if (item.id.isEmpty) return;
+    final ok = await widget.repository.setAvailability(item.id, next.isAvailable);
+    if (!mounted || ok) return;
+    setState(() {
+      _items = [for (final current in _items) current.id == item.id ? item : current];
+    });
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update availability on the server.')));
   }
 
   void _openAddEditDish() {
@@ -66,20 +87,28 @@ class _ManageMenuScreenState extends State<ManageMenuScreen> {
     );
   }
 
-  void _saveDish(MenuItem savedItem, String? originalName) {
-    setState(() {
-      if (originalName == null) {
-        _items = [..._items, savedItem];
-      } else {
-        _items = [
-          for (final item in _items)
-            if (item.name == originalName) savedItem else item,
-        ];
+  Future<void> _saveDish(MenuItem savedItem, String? originalId) async {
+    if (originalId == null) {
+      final created = await widget.repository.create(savedItem);
+      if (!mounted) return;
+      if (created == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not add dish on the server.')));
+        return;
       }
+      setState(() => _items = [..._items, created]);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dish added to your menu.')));
+      return;
+    }
+    final updated = savedItem.id.isNotEmpty ? await widget.repository.update(savedItem) : null;
+    if (!mounted) return;
+    if (updated == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not update dish on the server.')));
+      return;
+    }
+    setState(() {
+      _items = [for (final item in _items) item.id == updated.id ? updated : item];
     });
-
-    final message = originalName == null ? 'Dish added to your menu.' : 'Dish updated.';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dish updated.')));
   }
 
   @override
@@ -115,7 +144,9 @@ class _ManageMenuScreenState extends State<ManageMenuScreen> {
                   const SizedBox(height: 12),
                   _buildFilters(),
                   const SizedBox(height: 14),
-                  if (visibleItems.isEmpty)
+                  if (_loading)
+                    const Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator()))
+                  else if (visibleItems.isEmpty)
                     _buildEmptyState()
                   else
                     for (final item in visibleItems) ...[

@@ -28,9 +28,14 @@ class AddressStep extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const StepHeading(
+            art: 'map_pin.png',
             title: 'Restaurant Address Verification',
             subtitle: 'Your legal operating address. It must match your address proof document.',
           ),
+          const Text('Illustrative delivery map — not your live location', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          const SizedBox(height: 6),
+          ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/onboarding/delivery_map.png', height: 120, fit: BoxFit.contain)),
+          const SizedBox(height: 12),
           creamField(
             controller: wiz.addrLine,
             hint: 'Complete Address (Door No, Street)',

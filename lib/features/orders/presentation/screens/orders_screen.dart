@@ -48,24 +48,33 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   int _countFor(OrderStatus status) => _orders.where((o) => o.status == status).length;
 
-  void _updateStatus(PartnerOrder order, OrderStatus status, String message) {
+  void _replace(PartnerOrder order) {
     setState(() {
       _orders = [
         for (final current in _orders)
-          if (current.id == order.id) current.copyWith(status: status) else current,
+          if (current.id == order.id) order else current,
       ];
     });
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _accept(PartnerOrder order) {
-    final accepted = order.copyWith(status: OrderStatus.preparing);
-    setState(() {
-      _orders = [
-        for (final current in _orders)
-          if (current.id == order.id) accepted else current,
-      ];
-    });
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _accept(PartnerOrder order) async {
+    final accepted = order.copyWith(
+      status: OrderStatus.preparing,
+      stage: OrderStage.preparing,
+    );
+    if (!await widget.repository.accept(order.id)) {
+      _showError('Could not accept order #${order.id} on the server.');
+      return;
+    }
+    if (!mounted) return;
+    _replace(accepted);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Order #${order.id} accepted. Start preparing.')),
     );
@@ -76,11 +85,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   void _onStageChanged(PartnerOrder updated) {
-    setState(() {
-      _orders = [
-        for (final current in _orders)
-          if (current.id == updated.id) updated else current,
-      ];
+    _replace(updated);
+    widget.repository.advanceStage(updated.id, updated.stage).then((ok) {
+      if (!ok) _showError('Could not update order #${updated.id} on the server.');
     });
     final message = updated.status == OrderStatus.delivered
         ? 'Order #${updated.id} completed.'
@@ -93,8 +100,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _reject(PartnerOrder order) =>
-      _updateStatus(order, OrderStatus.rejected, 'Order #${order.id} rejected.');
+  Future<void> _reject(PartnerOrder order) async {
+    if (!await widget.repository.reject(order.id)) {
+      _showError('Could not reject order #${order.id} on the server.');
+      return;
+    }
+    if (!mounted) return;
+    _replace(order.copyWith(status: OrderStatus.rejected));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Order #${order.id} rejected.')),
+    );
+  }
 
   String _formatAmount(double value) => '₹${value.toStringAsFixed(0)}';
 

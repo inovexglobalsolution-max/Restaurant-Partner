@@ -5,10 +5,12 @@ class StepHeading extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.art,
   });
 
   final String title;
   final String subtitle;
+  final String? art;
 
   @override
   Widget build(BuildContext context) {
@@ -17,6 +19,10 @@ class StepHeading extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (art != null) ...[
+            Center(child: Image.asset('assets/onboarding/$art', width: 86, height: 86, fit: BoxFit.contain)),
+            const SizedBox(height: 8),
+          ],
           Text(
             title,
             style: const TextStyle(

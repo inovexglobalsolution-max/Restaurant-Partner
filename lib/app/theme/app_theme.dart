@@ -34,7 +34,7 @@ class OxroTheme {
         style: FilledButton.styleFrom(
           backgroundColor: OxroColors.orange,
           foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size(0, 52),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
