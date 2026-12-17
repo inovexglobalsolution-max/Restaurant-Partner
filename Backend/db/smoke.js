@@ -5,7 +5,7 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const BASE = 'http://localhost:5000';
 const CID = 'smoke-customer-1';
 const token = process.env.SUPABASE_ACCESS_TOKEN;
-const ref = 'rmsrzsceuvbykcvoapet';
+const ref = process.env.SUPABASE_PROJECT_REF || (() => { try { return new URL(process.env.SUPABASE_URL || '').hostname.split('.')[0]; } catch { return ''; } })() || 'guvonlbsalrthuqmdtsz';
 
 let pass = 0;
 let fail = 0;

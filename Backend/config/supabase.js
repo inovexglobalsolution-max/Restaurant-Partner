@@ -18,7 +18,7 @@ function getSupabase() {
   if (_checked) return _client;
   _checked = true;
   const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
+  const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!_looksReal(url) || !_looksReal(key)) {
     _client = null;
     return _client;

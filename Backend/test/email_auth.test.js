@@ -3,6 +3,7 @@
 process.env.SUPABASE_URL = '';
 process.env.SUPABASE_SECRET_KEY = '';
 process.env.SUPABASE_PUBLISHABLE_KEY = '';
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
 
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');

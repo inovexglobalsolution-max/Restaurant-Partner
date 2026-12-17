@@ -7,7 +7,7 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 const token = process.env.SUPABASE_ACCESS_TOKEN;
-const ref = 'rmsrzsceuvbykcvoapet';
+const ref = process.env.SUPABASE_PROJECT_REF || (() => { try { return new URL(process.env.SUPABASE_URL || '').hostname.split('.')[0]; } catch { return ''; } })() || 'guvonlbsalrthuqmdtsz';
 if (!token || !token.startsWith('sbp_')) {
   console.error('SUPABASE_ACCESS_TOKEN missing/invalid');
   process.exit(1);

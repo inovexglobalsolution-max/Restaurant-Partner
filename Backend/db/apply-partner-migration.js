@@ -4,7 +4,7 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
 const token = process.env.SUPABASE_ACCESS_TOKEN;
-const ref = 'rmsrzsceuvbykcvoapet';
+const ref = process.env.SUPABASE_PROJECT_REF || (() => { try { return new URL(process.env.SUPABASE_URL || '').hostname.split('.')[0]; } catch { return ''; } })() || 'guvonlbsalrthuqmdtsz';
 const APPLY = process.argv.includes('--apply');
 
 const DDL = `

@@ -3,7 +3,7 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 
 const token = process.env.SUPABASE_ACCESS_TOKEN;
-const ref = 'rmsrzsceuvbykcvoapet';
+const ref = process.env.SUPABASE_PROJECT_REF || (() => { try { return new URL(process.env.SUPABASE_URL || '').hostname.split('.')[0]; } catch { return ''; } })() || 'guvonlbsalrthuqmdtsz';
 
 async function q(query) {
   const res = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, {

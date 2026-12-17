@@ -639,6 +639,24 @@ create table if not exists partner_verifications (
 create index if not exists idx_partner_verifications_status on partner_verifications (status);
 alter table partner_verifications enable row level security;
 
+-- ============================================================ partner menu items
+create table if not exists partner_menu_items (
+  id text primary key,
+  partner_id uuid not null references partner_users (id) on delete cascade,
+  name text not null,
+  price numeric not null default 0 check (price >= 0),
+  category text not null default 'Veg' check (category in ('Veg', 'Non-Veg')),
+  orders integer not null default 0,
+  image_asset text not null default '',
+  image_url text,
+  gst_percent numeric not null default 1 check (gst_percent >= 0),
+  is_available boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_partner_menu_items_partner_updated on partner_menu_items (partner_id, updated_at desc);
+alter table partner_menu_items enable row level security;
+
 -- ============================================================ knowledge base / FAQs
 create table if not exists faqs (
   id text primary key,

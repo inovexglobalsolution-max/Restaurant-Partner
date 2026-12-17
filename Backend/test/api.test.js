@@ -4,6 +4,8 @@
 // credentials exist in .env (dotenv will not override these empty values).
 process.env.SUPABASE_URL = '';
 process.env.SUPABASE_SECRET_KEY = '';
+process.env.SUPABASE_SERVICE_ROLE_KEY = '';
+process.env.RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'test_secret_0000000000000000';
 
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
