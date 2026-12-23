@@ -32,6 +32,8 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
+# Generated from Backend/.env by scripts/write_dart_define.ps1 (VS Code pre-launch task)
+/dart_define.json
 
 # Symbolication related
 app.*.symbols

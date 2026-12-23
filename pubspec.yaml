@@ -30,11 +30,15 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  google_fonts: ^6.2.1
   google_sign_in: ^6.2.2
   http: ^1.2.2
   maplibre_gl: 0.28.1
   geolocator: 14.0.2 # Pinned to avoid win32 6.x conflict with file_picker 8.x
   url_launcher: ^6.3.2
+  provider: ^6.1.5
+  pdf: ^3.11.3
+  printing: ^5.14.2
   image_picker: ^1.1.2
   file_picker: ^8.1.2
   shared_preferences: ^2.5.3
@@ -73,6 +77,7 @@ flutter:
     - assets/images/dashboard/
     - assets/images/rider/
     - assets/onboarding/
+    - assets/menu/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
