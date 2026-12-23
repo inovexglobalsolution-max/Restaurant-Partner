@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../../app/api/partner_api.dart';
@@ -102,21 +103,28 @@ class RealAuthRepository implements AuthRepository {
   signInWithGoogle() async {
     if (!googleConfigured) {
       throw AuthException(
-        'Google Sign-In is not configured yet. Add Firebase config to enable it.',
+        'Google Sign-In is not configured yet. Rebuild with scripts/run_android_google.ps1 to pass GOOGLE_SERVER_CLIENT_ID.',
       );
     }
     final google = GoogleSignIn(
       scopes: const ['email', 'profile'],
       serverClientId: _googleServerClientId,
     );
-    final account = await google.signIn();
-    if (account == null) {
-      throw AuthException('Google sign-in was cancelled');
-    }
-    final authentication = await account.authentication;
-    final idToken = authentication.idToken;
-    if (idToken == null || idToken.isEmpty) {
-      throw AuthException('Google did not return an ID token');
+    final GoogleSignInAccount account;
+    final String idToken;
+    try {
+      final signedIn = await google.signIn();
+      if (signedIn == null) {
+        throw AuthException('Google sign-in was cancelled');
+      }
+      account = signedIn;
+      final token = (await signedIn.authentication).idToken;
+      if (token == null || token.isEmpty) {
+        throw AuthException('Google did not return an ID token');
+      }
+      idToken = token;
+    } on PlatformException catch (e) {
+      throw AuthException(_googleErrorMessage(e));
     }
     try {
       final res = await PartnerApi.post('/partner/v1/auth/google', {
@@ -158,6 +166,27 @@ class RealAuthRepository implements AuthRepository {
     }
     return (token: token, partner: partner);
   }
+}
+
+String _googleErrorMessage(PlatformException e) {
+  final parts = <String>[
+    e.code,
+    if ((e.message ?? '').trim().isNotEmpty) e.message!.trim(),
+    if (e.details != null) '${e.details}',
+  ].where((s) => s.trim().isNotEmpty).toList();
+  final detail = parts.join(': ');
+  final suffix = detail.isEmpty ? '' : ' ($detail)';
+  final haystack = detail.toLowerCase();
+  if (e.code == '10' ||
+      '${e.details}'.trim() == '10' ||
+      haystack.contains('apiexception: 10') ||
+      haystack.contains('developer_error') ||
+      haystack.contains('developer error')) {
+    return 'Google sign-in failed$suffix. Check Google Cloud Console: Android '
+        'OAuth client must be in the same project as the Web client, package '
+        'com.example.restaurant_partner, with this APK debug SHA-1 registered.';
+  }
+  return 'Google sign-in failed$suffix. Please try again.';
 }
 
 String _messageOf(PartnerApiException e) {

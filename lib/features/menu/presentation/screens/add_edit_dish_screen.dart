@@ -14,10 +14,12 @@ class AddEditDishScreen extends StatefulWidget {
     super.key,
     required this.initialItems,
     required this.onSave,
+    this.editItem,
   });
 
   final List<MenuItem> initialItems;
   final void Function(MenuItem item, String? originalId) onSave;
+  final MenuItem? editItem;
 
   @override
   State<AddEditDishScreen> createState() => _AddEditDishScreenState();
@@ -56,6 +58,10 @@ class _AddEditDishScreenState extends State<AddEditDishScreen> {
     _priceController.addListener(_refreshPriceNote);
     _nameController.addListener(_refreshPriceNote);
     _customGstController.addListener(_refreshPriceNote);
+    final edit = widget.editItem;
+    if (edit != null) {
+      _beginEdit(edit);
+    }
   }
 
   @override
@@ -115,6 +121,8 @@ class _AddEditDishScreenState extends State<AddEditDishScreen> {
     if (item == null) return;
     setState(() => _loadEditingItem(item));
   }
+
+  void _beginEdit(MenuItem item) => _loadEditingItem(item);
 
   void _loadEditingItem(MenuItem item) {
     _mode = _DishMode.edit;

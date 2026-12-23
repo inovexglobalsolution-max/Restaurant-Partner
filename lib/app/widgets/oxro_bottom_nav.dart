@@ -4,9 +4,9 @@ import 'package:restaurant_partner/app/theme/app_colors.dart';
 import 'package:restaurant_partner/features/dashboard/presentation/screens/home_dashboard_screen.dart';
 import 'package:restaurant_partner/features/orders/presentation/screens/orders_screen.dart';
 import 'package:restaurant_partner/features/profile/presentation/screens/profile_screen.dart';
-import 'package:restaurant_partner/features/placeholders/presentation/screens/placeholder_screens.dart';
 import 'package:restaurant_partner/app/router/oxro_page_route.dart';
 import 'package:restaurant_partner/features/rider/presentation/screens/rider_hub_screen.dart';
+import 'package:restaurant_partner/features/dineout/presentation/screens/dineout_hub_screen.dart';
 
 class OxroBottomNav extends StatelessWidget {
   const OxroBottomNav({super.key, required this.activeIndex});
@@ -20,7 +20,7 @@ class OxroBottomNav extends StatelessWidget {
       (icon: Icons.shopping_bag_outlined, label: 'Orders'),
       (icon: Icons.delivery_dining_rounded, label: 'Rider'),
       (icon: Icons.settings_outlined, label: 'Settings'),
-      (icon: Icons.headset_mic_outlined, label: 'Support'),
+      (icon: Icons.table_restaurant_rounded, label: 'Dineout'),
     ];
 
     void onTap(int index) {
@@ -35,7 +35,7 @@ class OxroBottomNav extends StatelessWidget {
         case 3:
           pushScreen(context, const ProfileScreen());
         case 4:
-          pushScreen(context, const SupportScreen());
+          pushScreen(context, const DineOutHubScreen());
       }
     }
 
