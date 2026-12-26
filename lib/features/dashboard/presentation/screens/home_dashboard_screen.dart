@@ -772,54 +772,48 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         label: 'Manage\nOffers',
         bg: const Color(0xFFEBF8EE),
         fg: const Color(0xFF22C55E),
-        onTap: () => pushScreen(context, const OffersScreen()),
+        onTap: () => pushScreen(context, const ManageOffersScreen()),
       ),
     ];
 
-    return Row(
-      children: [
-        for (var i = 0; i < actions.length; i++)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: FadeTransition(
-                opacity: _cardFades[i],
-                child: ScaleTransition(
-                  scale: _cardScales[i],
-                  child: _PressableCard(
-                    child: Material(
-                      color: actions[i].bg,
-                      borderRadius: BorderRadius.circular(20),
-                      elevation: 3,
-                      shadowColor: Colors.black.withValues(alpha: 0.10),
-                      child: InkWell(
-                        onTap: actions[i].onTap,
-                        borderRadius: BorderRadius.circular(20),
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 6,
-                              horizontal: 4,
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(actions[i].icon, size: 24, color: actions[i].fg),
-                                const SizedBox(height: 4),
-                                Text(
-                                  actions[i].label,
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  style: const TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF1E293B),
-                                    height: 1.1,
-                                  ),
+    Widget tile(int i) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: FadeTransition(
+              opacity: _cardFades[i],
+              child: ScaleTransition(
+                scale: _cardScales[i],
+                child: _PressableCard(
+                  child: Material(
+                    color: actions[i].bg,
+                    borderRadius: BorderRadius.circular(16),
+                    elevation: 3,
+                    shadowColor: Colors.black.withValues(alpha: 0.10),
+                    child: InkWell(
+                      onTap: actions[i].onTap,
+                      borderRadius: BorderRadius.circular(16),
+                      child: SizedBox(
+                        height: 84,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(actions[i].icon, size: 22, color: actions[i].fg),
+                              const SizedBox(height: 5),
+                              Text(
+                                actions[i].label,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF1E293B),
+                                  height: 1.1,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -829,8 +823,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               ),
             ),
           ),
-      ],
-    );
+        );
+
+    return Row(children: [for (var i = 0; i < 4; i++) tile(i)]);
   }
 
   Widget _buildOverviewCard() {
@@ -1819,7 +1814,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   color: Colors.transparent,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
-                    onTap: () => pushScreen(context, const OffersScreen()),
+                    onTap: () => pushScreen(context, const ManageOffersScreen()),
                     child: Ink(
                       decoration: const BoxDecoration(
                         gradient: LinearGradient(

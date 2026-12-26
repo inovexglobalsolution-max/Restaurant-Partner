@@ -5,8 +5,18 @@ const { getSupabase } = require('../config/supabase');
 /** Throws a plain Error so Express 5 forwards it to errorHandler. */
 function dbError(error, context) {
   const msg = (error && error.message) || 'Database error';
-  const err = new Error(`${context}: ${msg}`);
+  const code = error && error.code ? String(error.code) : '';
+  console.error(`[db] ${context} failed:`, {
+    code: error && error.code,
+    message: msg,
+    details: error && error.details,
+    hint: error && error.hint,
+  });
+  const err = new Error(`${context}: ${code ? `[${code}] ` : ''}${msg}`);
   err.status = 500;
+  err.dbCode = code || undefined;
+  err.dbDetails = error && error.details;
+  err.dbHint = error && error.hint;
   return err;
 }
 

@@ -1,755 +1,703 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../app/router/oxro_page_route.dart';
-import '../../../../app/theme/app_colors.dart';
-import '../../data/order_models.dart';
-import '../../data/orders_repository.dart';
-import 'order_processing_screen.dart';
-
-enum _OrderFilter { all, newOrder, preparing, delivered }
+import '../../data/delivery_order_store.dart';
+import '../widgets/delivery_order_widgets.dart';
+import 'delivery_tax_invoice_screen.dart';
+import 'order_details_screen.dart';
+import 'order_history_screen.dart';
+import '../../../../partner_port/navigation.dart';
+import '../../../../partner_port/theme.dart' as partner_theme;
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key, this.repository = const OrdersRepository()});
-
-  final OrdersRepository repository;
+  const OrdersScreen({super.key});
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
-  _OrderFilter _filter = _OrderFilter.newOrder;
-  List<PartnerOrder> _orders = [];
-  bool _loading = true;
+  String _selectedTab = 'new';
 
-  @override
-  void initState() {
-    super.initState();
-    _loadOrders();
-  }
-
-  Future<void> _loadOrders() async {
-    final orders = await widget.repository.fetchOrders();
-    if (!mounted) return;
-    setState(() {
-      _orders = orders;
-      _loading = false;
-    });
-  }
-
-  List<PartnerOrder> get _visibleOrders {
-    return switch (_filter) {
-      _OrderFilter.all => _orders.where((o) => o.status != OrderStatus.rejected).toList(),
-      _OrderFilter.newOrder => _orders.where((o) => o.status == OrderStatus.newOrder).toList(),
-      _OrderFilter.preparing => _orders.where((o) => o.status == OrderStatus.preparing).toList(),
-      _OrderFilter.delivered => _orders.where((o) => o.status == OrderStatus.delivered).toList(),
-    };
-  }
-
-  int _countFor(OrderStatus status) => _orders.where((o) => o.status == status).length;
-
-  void _replace(PartnerOrder order) {
-    setState(() {
-      _orders = [
-        for (final current in _orders)
-          if (current.id == order.id) order else current,
-      ];
-    });
-  }
-
-  void _showError(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
-  }
-
-  Future<void> _accept(PartnerOrder order) async {
-    final accepted = order.copyWith(
-      status: OrderStatus.preparing,
-      stage: OrderStage.preparing,
-    );
-    if (!await widget.repository.accept(order.id)) {
-      _showError('Could not accept order #${order.id} on the server.');
+  void _onNav(String destination) {
+    if (destination == 'orders') {
+      setState(() => _selectedTab = 'new');
       return;
     }
-    if (!mounted) return;
-    _replace(accepted);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Order #${order.id} accepted. Start preparing.')),
-    );
-    pushScreen(
-      context,
-      OrderProcessingScreen(order: accepted, onStageChanged: _onStageChanged),
-    );
+    goPartnerDestination(context, destination);
   }
 
-  void _onStageChanged(PartnerOrder updated) {
-    _replace(updated);
-    widget.repository.advanceStage(updated.id, updated.stage).then((ok) {
-      if (!ok) _showError('Could not update order #${updated.id} on the server.');
-    });
-    final message = updated.status == OrderStatus.delivered
-        ? 'Order #${updated.id} completed.'
-        : switch (updated.stage) {
-            OrderStage.accepted => 'Order #${updated.id} accepted.',
-            OrderStage.preparing => 'Order #${updated.id} is being prepared.',
-            OrderStage.foodReady => 'Order #${updated.id} is ready.',
-            OrderStage.handedToRider => 'Order #${updated.id} handed to rider.',
-          };
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  void _openHistory() {
+    pushScreen(context, const OrderHistoryScreen());
   }
 
-  Future<void> _reject(PartnerOrder order) async {
-    if (!await widget.repository.reject(order.id)) {
-      _showError('Could not reject order #${order.id} on the server.');
-      return;
-    }
-    if (!mounted) return;
-    _replace(order.copyWith(status: OrderStatus.rejected));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Order #${order.id} rejected.')),
-    );
+  void _openDetails(String id) {
+    pushScreen(context, OrderDetailsScreen(orderId: id));
   }
 
-  String _formatAmount(double value) => '₹${value.toStringAsFixed(0)}';
-
-  String _formatTime(DateTime time) {
-    final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
-    final minute = time.minute.toString().padLeft(2, '0');
-    final suffix = time.hour >= 12 ? 'PM' : 'AM';
-    return '$hour:$minute $suffix';
-  }
-
-  String _timeAgo(DateTime time) {
-    final diff = DateTime.now().difference(time);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
-    if (diff.inHours < 24) return '${diff.inHours} hr ${diff.inMinutes % 60} min ago';
-    return '${diff.inDays} day${diff.inDays == 1 ? '' : 's'} ago';
-  }
-
-  void _openDetails(PartnerOrder order) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _OrderDetailsSheet(
-        order: order,
-        formatAmount: _formatAmount,
-        formatTime: _formatTime,
-        onAccept: order.status == OrderStatus.newOrder ? () => _accept(order) : null,
-        onReject: order.status == OrderStatus.newOrder ? () => _reject(order) : null,
-      ),
-    );
+  void _openInvoice(String id) {
+    pushScreen(context, DeliveryTaxInvoiceScreen(orderId: id));
   }
 
   @override
   Widget build(BuildContext context) {
-    final visible = _visibleOrders;
+    final store = context.watch<DeliveryOrdersStore>();
 
     return Scaffold(
-      backgroundColor: OxroColors.pageBg,
-      appBar: AppBar(
-        backgroundColor: OxroColors.navyDark,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: true,
-        title: const Text(
-          'New Orders',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-        ),
-        leading: IconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        child: _loading
-            ? const Center(child: CircularProgressIndicator(color: OxroColors.orange))
-            : Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
-                    child: _buildFilters(),
-                  ),
-                  Expanded(
-                    child: visible.isEmpty
-                        ? _buildEmptyState()
-                        : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
-                            itemCount: visible.length,
-                            separatorBuilder: (_, _) => const SizedBox(height: 10),
-                            itemBuilder: (_, index) => _OrderCard(
-                              order: visible[index],
-                              formatAmount: _formatAmount,
-                              formatTime: _formatTime,
-                              timeAgo: _timeAgo(visible[index].placedAt),
-                              onTap: () => _openDetails(visible[index]),
-                              onAccept: () => _accept(visible[index]),
-                              onReject: () => _reject(visible[index]),
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
-
-  Widget _buildFilters() {
-    final newCount = _countFor(OrderStatus.newOrder);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
+      backgroundColor: DeliveryOrderColors.background,
+      body: Column(
         children: [
-          _FilterChip(
-            label: 'New ($newCount)',
-            selected: _filter == _OrderFilter.newOrder,
-            onTap: () => setState(() => _filter = _OrderFilter.newOrder),
-          ),
-          const SizedBox(width: 8),
-          _FilterChip(
-            label: 'Preparing',
-            selected: _filter == _OrderFilter.preparing,
-            onTap: () => setState(() => _filter = _OrderFilter.preparing),
-          ),
-          const SizedBox(width: 8),
-          _FilterChip(
-            label: 'Delivered',
-            selected: _filter == _OrderFilter.delivered,
-            onTap: () => setState(() => _filter = _OrderFilter.delivered),
-          ),
-          const SizedBox(width: 8),
-          _FilterChip(
-            label: 'All',
-            selected: _filter == _OrderFilter.all,
-            onTap: () => setState(() => _filter = _OrderFilter.all),
+          _header(store),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+              children: [
+                _statusTabs(store),
+                const SizedBox(height: 13),
+                if (_selectedTab == 'new')
+                  _buildNewOrders(store.newOrders),
+                if (_selectedTab == 'preparing')
+                  _buildPreparingOrders(store.preparingOrders),
+                if (_selectedTab == 'ready') _buildReadyOrders(store.readyOrders),
+                if (_selectedTab == 'past') _pastPanel(store),
+              ],
+            ),
           ),
         ],
       ),
+      bottomNavigationBar: partner_theme.OxroBottomNav(
+        current: 'orders',
+        onTap: _onNav,
+      ),
     );
   }
 
-  Widget _buildEmptyState() {
-    final (icon, title, subtitle) = switch (_filter) {
-      _OrderFilter.newOrder => (
-        Icons.inbox_rounded,
-        'No new orders',
-        'New orders from customers will appear here.',
-      ),
-      _OrderFilter.preparing => (
-        Icons.soup_kitchen_rounded,
-        'Nothing preparing',
-        'Accepted orders being prepared will show up here.',
-      ),
-      _OrderFilter.delivered => (
-        Icons.check_circle_outline_rounded,
-        'No delivered orders yet',
-        'Completed orders will be listed here.',
-      ),
-      _OrderFilter.all => (
-        Icons.receipt_long_rounded,
-        'No orders yet',
-        'Orders for your restaurant will appear here.',
-      ),
-    };
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 88,
-              height: 88,
-              decoration: BoxDecoration(
-                color: OxroColors.orange.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Icon(icon, size: 40, color: OxroColors.orange),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              title,
-              style: const TextStyle(
-                color: OxroColors.text,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: OxroColors.muted, fontSize: 13, height: 1.4),
-            ),
-          ],
+  Widget _header(DeliveryOrdersStore store) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+    decoration: const BoxDecoration(
+      gradient: deliveryOrderHeaderGradient,
+      borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+      boxShadow: [
+        BoxShadow(
+          color: Color(0x260A2463),
+          blurRadius: 12,
+          offset: Offset(0, 4),
         ),
-      ),
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.selected, required this.onTap});
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-        decoration: BoxDecoration(
-          color: selected ? OxroColors.orange : OxroColors.surface,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: selected ? OxroColors.orange : OxroColors.border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : OxroColors.text,
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.status});
-
-  final OrderStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final info = orderStatusInfo(status);
-    final color = Color(info.color);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: Color(info.bg),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        info.label,
-        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w800),
-      ),
-    );
-  }
-}
-
-class _OrderCard extends StatelessWidget {
-  const _OrderCard({
-    required this.order,
-    required this.formatAmount,
-    required this.formatTime,
-    required this.timeAgo,
-    required this.onTap,
-    required this.onAccept,
-    required this.onReject,
-  });
-
-  final PartnerOrder order;
-  final String Function(double) formatAmount;
-  final String Function(DateTime) formatTime;
-  final String timeAgo;
-  final VoidCallback onTap;
-  final VoidCallback onAccept;
-  final VoidCallback onReject;
-
-  @override
-  Widget build(BuildContext context) {
-    final firstImage = order.items.firstWhere(
-      (item) => item.imageAsset != null,
-      orElse: () => order.items.first,
-    ).imageAsset;
-
-    return Material(
-      color: OxroColors.surface,
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: OxroColors.border),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x10000000),
-                blurRadius: 14,
-                offset: Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      ],
+    ),
+    child: SafeArea(
+      bottom: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Text(
-                    '#${order.id}',
-                    style: const TextStyle(
-                      color: OxroColors.navyDark,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${formatTime(order.placedAt)} · $timeAgo',
-                    style: const TextStyle(color: OxroColors.muted, fontSize: 10),
-                  ),
-                  const Spacer(),
-                  _StatusPill(status: order.status),
-                ],
+              ClipRRect(
+                borderRadius: BorderRadius.circular(9),
+                child: Image.asset(
+                  'assets/images/dashboard/logo_header.jpg',
+                  width: 38,
+                  height: 38,
+                  fit: BoxFit.cover,
+                ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: firstImage != null
-                        ? Image.asset(
-                            firstImage,
-                            width: 64,
-                            height: 64,
-                            fit: BoxFit.cover,
-                          )
-                        : Container(
-                            width: 64,
-                            height: 64,
-                            color: OxroColors.pageBg,
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.restaurant_rounded,
-                              color: OxroColors.muted,
-                              size: 28,
-                            ),
-                          ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final item in order.items.take(2))
-                          Text(
-                            '${item.name}  ×${item.quantity}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: OxroColors.text,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              height: 1.35,
-                            ),
-                          ),
-                        if (order.items.length > 2)
-                          Text(
-                            '+${order.items.length - 2} more item${order.items.length - 2 == 1 ? '' : 's'}',
-                            style: const TextStyle(color: OxroColors.muted, fontSize: 10),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    formatAmount(order.total),
-                    style: const TextStyle(
-                      color: OxroColors.navyDark,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-              if (order.status == OrderStatus.newOrder) ...[
-                const SizedBox(height: 10),
-                Row(
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: onAccept,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: OxroColors.green,
-                          side: const BorderSide(color: OxroColors.green, width: 1.4),
-                          backgroundColor: const Color(0xFFEFFBF3),
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        icon: const Icon(Icons.check_rounded, size: 18),
-                        label: const Text(
-                          'Accept',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                        ),
+                    Text(
+                      'OXRO Partner',
+                      style: orderBody(
+                        size: 10.5,
+                        color: const Color(0xFFBFDBFE),
+                        weight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: onReject,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: OxroColors.red,
-                          side: const BorderSide(color: OxroColors.red, width: 1.4),
-                          backgroundColor: const Color(0xFFFDECEC),
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        label: const Text(
-                          'Reject',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                        ),
-                      ),
+                    Text(
+                      'Royal Kitchens',
+                      style: orderHeadline(size: 17, color: Colors.white),
                     ),
                   ],
                 ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OrderDetailsSheet extends StatelessWidget {
-  const _OrderDetailsSheet({
-    required this.order,
-    required this.formatAmount,
-    required this.formatTime,
-    this.onAccept,
-    this.onReject,
-  });
-
-  final PartnerOrder order;
-  final String Function(double) formatAmount;
-  final String Function(DateTime) formatTime;
-  final VoidCallback? onAccept;
-  final VoidCallback? onReject;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
+              ),
+              InkWell(
+                onTap: _openHistory,
+                borderRadius: BorderRadius.circular(24),
                 child: Container(
-                  width: 44,
-                  height: 5,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFD8DEE7),
-                    borderRadius: BorderRadius.circular(3),
+                    color: const Color(0xFF1E4C91),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: const Color(0xFF60A5FA)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.history_rounded,
+                        size: 15,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'History',
+                        style: orderHeadline(size: 10, color: Colors.white),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Text(
-                    '#${order.id}',
-                    style: const TextStyle(
-                      color: OxroColors.navyDark,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _StatusPill(status: order.status),
-                  const Spacer(),
-                  Text(
-                    formatTime(order.placedAt),
-                    style: const TextStyle(color: OxroColors.muted, fontSize: 12),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  const CircleAvatar(
-                    radius: 20,
-                    backgroundColor: OxroColors.pageBg,
-                    child: Icon(Icons.person_rounded, color: OxroColors.muted),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
+            ],
+          ),
+          const SizedBox(height: 13),
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: const Color(0xFF071A43),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: const Color(0xFF24579F)),
+            ),
+            child: Row(
+              children: [
+                deliveryOrderImage(
+                  'assets/images/orders/chef_orders.png',
+                  size: 48,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        order.customerName,
-                        style: const TextStyle(
-                          color: OxroColors.text,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        'Live Orders',
+                        style: orderHeadline(size: 17, color: Colors.white),
                       ),
                       Text(
-                        order.customerPhone,
-                        style: const TextStyle(color: OxroColors.muted, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  const Icon(Icons.payments_rounded, size: 16, color: OxroColors.muted),
-                  const SizedBox(width: 5),
-                  Text(
-                    order.paymentMethod,
-                    style: const TextStyle(color: OxroColors.muted, fontSize: 11),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Divider(height: 1, color: OxroColors.border),
-              const SizedBox(height: 10),
-              const Text(
-                'ITEMS',
-                style: TextStyle(
-                  color: OxroColors.muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
-                ),
-              ),
-              const SizedBox(height: 8),
-              for (final item in order.items)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item.name,
-                          style: const TextStyle(
-                            color: OxroColors.text,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${item.quantity} × ${formatAmount(item.unitPrice)}',
-                        style: const TextStyle(color: OxroColors.muted, fontSize: 12),
-                      ),
-                      const SizedBox(width: 14),
-                      Text(
-                        formatAmount(item.lineTotal),
-                        style: const TextStyle(
-                          color: OxroColors.text,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
+                        '${store.activeCount} active tickets • Avg prep 14m',
+                        style: orderBody(
+                          size: 10.5,
+                          color: const Color(0xFF93C5FD),
                         ),
                       ),
                     ],
                   ),
                 ),
-              const SizedBox(height: 8),
-              const Divider(height: 1, color: OxroColors.border),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  const Text(
-                    'Total',
-                    style: TextStyle(
-                      color: OxroColors.navyDark,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF164B83),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFF3B82C4)),
+                  ),
+                  child: Text(
+                    '${store.newOrders.length} New',
+                    style: orderHeadline(
+                      size: 10,
+                      color: const Color(0xFFBAE6FD),
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    formatAmount(order.total),
-                    style: const TextStyle(
-                      color: OxroColors.orangeDeep,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-              if (onAccept != null || onReject != null) ...[
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    if (onReject != null)
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            onReject!();
-                          },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: OxroColors.red,
-                            side: const BorderSide(color: OxroColors.red, width: 1.4),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          icon: const Icon(Icons.close_rounded),
-                          label: const Text(
-                            'Reject',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ),
-                    if (onAccept != null && onReject != null) const SizedBox(width: 10),
-                    if (onAccept != null)
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            onAccept!();
-                          },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: OxroColors.green,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          icon: const Icon(Icons.check_rounded),
-                          label: const Text(
-                            'Accept Order',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ),
-                  ],
                 ),
               ],
-            ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _statusTabs(DeliveryOrdersStore store) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(
+      color: DeliveryOrderColors.surfaceContainer,
+      borderRadius: BorderRadius.circular(30),
+      border: Border.all(color: DeliveryOrderColors.border),
+    ),
+    child: Row(
+      children: [
+        _tabButton('new', 'New (${store.newOrders.length})'),
+        _tabButton('preparing', 'Prep (${store.preparingOrders.length})'),
+        _tabButton('ready', 'Ready (${store.readyOrders.length})'),
+        _tabButton('past', 'Past'),
+      ],
+    ),
+  );
+
+  Widget _tabButton(String key, String label) {
+    final selected = _selectedTab == key;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _selectedTab = key),
+        borderRadius: BorderRadius.circular(24),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
+          decoration: BoxDecoration(
+            gradient: selected ? deliveryOrderButtonGradient : null,
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: selected
+                ? const [
+                    BoxShadow(
+                      color: Color(0x170A2463),
+                      blurRadius: 5,
+                      offset: Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: orderHeadline(
+              size: 10,
+              color: selected
+                  ? Colors.white
+                  : DeliveryOrderColors.muted,
+              weight: selected ? FontWeight.w800 : FontWeight.w600,
+            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _buildNewOrders(List<DeliveryOrderRecord> orders) {
+    if (orders.isEmpty) return _emptyState('No new orders', 'New orders will appear here.');
+    return Column(
+      children: orders.map(_newOrderCard).toList(),
+    );
+  }
+
+  Widget _newOrderCard(DeliveryOrderRecord order) => DeliveryOrderCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            deliveryOrderImage(
+              order.items.isEmpty ? null : order.items.first.imageAsset,
+              size: 49,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '#${order.id}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: orderHeadline(size: 12),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const DeliveryOrderStatusBadge(
+                        label: 'New',
+                        kind: 'success',
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${order.customerName} • ${order.distanceLabel.isEmpty ? order.dateLabel : '${order.distanceLabel} • ${order.dateLabel}'}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: orderBody(size: 10.3),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              orderMoney(order.displayAmount),
+              style: orderHeadline(size: 16, color: DeliveryOrderColors.ink),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          decoration: BoxDecoration(
+            color: DeliveryOrderColors.surfaceLow,
+            border: Border.all(color: DeliveryOrderColors.border),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Column(
+            children: order.items
+                .map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${item.quantity}x ${item.name}${item.description.isEmpty ? '' : ' • ${item.description}'}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: orderBody(
+                              size: 10.7,
+                              color: DeliveryOrderColors.ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          orderMoney(item.orderCardLineTotal),
+                          style: orderBody(size: 10.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+        const SizedBox(height: 9),
+        Row(
+          children: [
+            const Icon(
+              Icons.timer_outlined,
+              size: 14,
+              color: DeliveryOrderColors.blueBright,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              'Prep time: ${order.prepMinutes} mins',
+              style: orderHeadline(size: 9.8, color: DeliveryOrderColors.blueBright),
+            ),
+            const Spacer(),
+            Flexible(
+              child: Text(
+                order.paymentLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: orderHeadline(
+                  size: 9.5,
+                  color: DeliveryOrderColors.blueBright,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => _openDetails(order.id),
+              style: TextButton.styleFrom(
+                foregroundColor: DeliveryOrderColors.blueBright,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text('Details', style: orderHeadline(size: 10)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 7),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () {
+                  context.read<DeliveryOrdersStore>().rejectOrder(order.id);
+                  showDeliveryOrderMessage(context, 'Order declined');
+                },
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: DeliveryOrderColors.surfaceContainer,
+                  foregroundColor: DeliveryOrderColors.muted,
+                  side: const BorderSide(color: DeliveryOrderColors.border),
+                  minimumSize: const Size(0, 42),
+                  shape: const StadiumBorder(),
+                  textStyle: orderHeadline(size: 11.5, weight: FontWeight.w700),
+                ),
+                child: const Text('Reject'),
+              ),
+            ),
+            const SizedBox(width: 9),
+            DeliveryOrderPrimaryButton(
+              label: 'Accept',
+              icon: Icons.check_circle_outline,
+              onPressed: () {
+                context.read<DeliveryOrdersStore>().acceptOrder(order.id);
+                showDeliveryOrderMessage(context, 'Order accepted — start preparing');
+              },
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildPreparingOrders(List<DeliveryOrderRecord> orders) {
+    if (orders.isEmpty) return _emptyState('No orders in preparation', 'Accepted orders appear here.');
+    return Column(children: orders.map(_preparingCard).toList());
+  }
+
+  Widget _preparingCard(DeliveryOrderRecord order) => DeliveryOrderCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text('#${order.id}', style: orderHeadline(size: 12)),
+            ),
+            Text(
+              orderMoney(order.displayAmount),
+              style: orderHeadline(size: 15, color: DeliveryOrderColors.ink),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                order.riderEta,
+                style: orderBody(size: 10.5),
+              ),
+            ),
+            TextButton(
+              onPressed: () => _openDetails(order.id),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text('Details', style: orderHeadline(size: 10)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          order.itemSummary,
+          style: orderBody(size: 11, color: DeliveryOrderColors.ink),
+        ),
+        const SizedBox(height: 11),
+        Row(
+          children: [
+            DeliveryOrderSecondaryButton(
+              label: 'Bill',
+              icon: Icons.receipt_long_outlined,
+              expand: true,
+              onPressed: () => _openInvoice(order.id),
+            ),
+            const SizedBox(width: 8),
+            DeliveryOrderPrimaryButton(
+              label: 'Mark Ready',
+              icon: Icons.task_alt_rounded,
+              expand: true,
+              onPressed: () {
+                context.read<DeliveryOrdersStore>().markReady(order.id);
+                showDeliveryOrderMessage(context, 'Marked ready for rider pickup');
+              },
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _buildReadyOrders(List<DeliveryOrderRecord> orders) {
+    if (orders.isEmpty) return _emptyState('No orders ready', 'Orders marked ready will appear here.');
+    return Column(children: orders.map(_readyCard).toList());
+  }
+
+  Widget _readyCard(DeliveryOrderRecord order) => DeliveryOrderCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            deliveryOrderImage(
+              'assets/images/orders/rider_handover.png',
+              size: 46,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('#${order.id}', style: orderHeadline(size: 12)),
+                  Text(order.riderEta, style: orderBody(size: 10.5)),
+                ],
+              ),
+            ),
+            if (order.riderOtp.isNotEmpty)
+              DeliveryOrderStatusBadge(
+                label: 'OTP ${order.riderOtp}',
+                kind: 'neutral',
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(order.itemSummary, style: orderBody(size: 11.5, color: DeliveryOrderColors.ink)),
+        const SizedBox(height: 11),
+        SizedBox(
+          width: double.infinity,
+          child: DeliveryOrderPrimaryButton(
+            label: 'Confirm Rider Handover',
+            icon: Icons.two_wheeler_rounded,
+            expand: false,
+            onPressed: () {
+              context.read<DeliveryOrdersStore>().confirmHandover(order.id);
+              showDeliveryOrderMessage(context, 'Order handed over to rider');
+            },
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _pastPanel(DeliveryOrdersStore store) {
+    final today = store.todayDeliveredOrders;
+    final total = today.fold<int>(0, (sum, order) => sum + order.displayAmount);
+    if (today.isEmpty && store.historyOrders.isEmpty) {
+      return _emptyState('No delivered orders', 'Completed orders will appear here.');
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DeliveryOrderCard(
+          padding: const EdgeInsets.all(12),
+          margin: const EdgeInsets.only(bottom: 11),
+          child: Row(
+            children: [
+              const Icon(Icons.task_alt_rounded, color: DeliveryOrderColors.green, size: 19),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Today’s Delivered', style: orderHeadline(size: 11.5)),
+                    Text(
+                      '09 Dec 2026 • ${today.length} Orders • ${orderMoney(total)}',
+                      style: orderBody(size: 9.8),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _openHistory,
+                icon: const Icon(Icons.history, size: 15),
+                label: Text('All History', style: orderHeadline(size: 10)),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              ),
+            ],
+          ),
+        ),
+        ...today.take(2).map(_pastOrderCard),
+        const SizedBox(height: 2),
+        SizedBox(
+          width: double.infinity,
+          child: DeliveryOrderSecondaryButton(
+            label: 'View Full Order History & Filters',
+            icon: Icons.calendar_month_outlined,
+            expand: false,
+            onPressed: _openHistory,
+            height: 46,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _pastOrderCard(DeliveryOrderRecord order) => DeliveryOrderCard(
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text('#${order.id}', style: orderHeadline(size: 11.5)),
+                      const SizedBox(width: 6),
+                      const DeliveryOrderStatusBadge(label: 'Delivered', kind: 'success'),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(order.dateLabel, style: orderBody(size: 9.8)),
+                ],
+              ),
+            ),
+            Text(orderMoney(order.displayAmount), style: orderHeadline(size: 14)),
+          ],
+        ),
+        const SizedBox(height: 9),
+        Row(
+          children: [
+            deliveryOrderImage(
+              order.items.isEmpty ? null : order.items.first.imageAsset,
+              size: 42,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${order.customerName} • ${order.itemCount} Items',
+                    style: orderHeadline(size: 10.2),
+                  ),
+                  Text(
+                    order.itemSummary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: orderBody(size: 9.5),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                order.paymentLabel,
+                style: orderHeadline(size: 9.5, color: DeliveryOrderColors.blueBright),
+              ),
+            ),
+            TextButton(
+              onPressed: () => _openInvoice(order.id),
+              child: Text('Bill', style: orderHeadline(size: 10)),
+            ),
+            TextButton(
+              onPressed: () => _openDetails(order.id),
+              child: Text('Details', style: orderHeadline(size: 10, color: DeliveryOrderColors.blueBright)),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _emptyState(String title, String subtitle) => DeliveryOrderCard(
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      children: [
+        const Icon(Icons.inbox_outlined, size: 30, color: DeliveryOrderColors.mutedLight),
+        const SizedBox(height: 8),
+        Text(title, style: orderHeadline(size: 13)),
+        const SizedBox(height: 3),
+        Text(subtitle, textAlign: TextAlign.center, style: orderBody(size: 10.5)),
+      ],
+    ),
+  );
 }

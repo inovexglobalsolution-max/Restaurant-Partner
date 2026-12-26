@@ -188,7 +188,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF050F28),
-      bottomNavigationBar: const Material(color: Colors.white, child: OxroBottomNav(activeIndex: 3)),
+      bottomNavigationBar: const Material(color: Colors.white, child: OxroBottomNav(activeIndex: 4)),
       body: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(

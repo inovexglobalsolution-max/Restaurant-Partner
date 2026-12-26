@@ -66,7 +66,7 @@ class MockAuthRepository implements AuthRepository {
   Future<({String token, Map<String, dynamic> partner})>
   signInWithGoogle() async {
     throw AuthException(
-      'Google Sign-In is not configured yet. Add Firebase config to enable it.',
+      'Google Sign-In is not configured yet. Rebuild with scripts/run_android_google.ps1 to pass GOOGLE_SERVER_CLIENT_ID.',
     );
   }
 

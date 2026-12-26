@@ -9,6 +9,8 @@ import 'package:restaurant_partner/app/widgets/oxro_bottom_nav.dart';
 import 'package:restaurant_partner/features/rider/data/rider_models.dart';
 import 'package:restaurant_partner/features/rider/data/rider_repository.dart';
 import 'package:restaurant_partner/features/rider/presentation/screens/rider_track_live_screen.dart';
+import 'package:restaurant_partner/features/rider/data/rider_flow_data.dart';
+import 'package:restaurant_partner/features/rider/presentation/screens/rider_dispatch_screen.dart';
 import 'package:restaurant_partner/features/rider/presentation/widgets/rider_chat_sheet.dart';
 
 const _navy = Color(0xFF0B2A5B);
@@ -426,6 +428,22 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 9),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => RiderDispatchScreen(data: RiderFlowData()),
+              ),
+            ),
+            icon: const Icon(Icons.inventory_2_outlined),
+            label: const Text(
+              'Preview Kitchen Dispatch & Handover',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -746,6 +764,19 @@ class _RiderHubScreenState extends State<RiderHubScreen> {
         ],
         const SizedBox(height: 18),
         _buildViewLocationButton(context, t),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => RiderDispatchScreen(data: RiderFlowData()),
+            ),
+          ),
+          icon: const Icon(Icons.inventory_2_outlined),
+          label: const Text(
+            'Preview Kitchen Dispatch & Handover',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
       ],
     );
   }
