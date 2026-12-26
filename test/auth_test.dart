@@ -50,29 +50,80 @@ void setSession(WidgetTester tester) {
   });
 }
 
+/// Taps an onboarding CTA button (rendered with key `oxro_cta_<label>`).
+Future<void> tapCta(WidgetTester tester, String label) async {
+  final finder = find.byKey(ValueKey('oxro_cta_$label'));
+  await tester.ensureVisible(finder);
+  await tester.pump();
+  await tester.tap(finder);
+  await tester.pump();
+}
+
+/// Enters the 6-digit code into the single OTP text field.
+Future<void> enterOtp(WidgetTester tester, String otp) async {
+  final boxes = find.byWidgetPredicate(
+    (w) => w is TextField && w.keyboardType == TextInputType.number,
+  );
+  expect(boxes, findsOneWidget);
+  await tester.ensureVisible(boxes);
+  await tester.enterText(boxes, otp);
+  await tester.pump();
+}
+
+/// Logs in through the email-code flow against the mock repository:
+/// email + password -> "Send code" dialog -> OTP -> verify.
+Future<void> loginWithOtp(
+  WidgetTester tester, {
+  String email = 'owner@restobite.in',
+  String otp = '777777',
+}) async {
+  await tester.enterText(
+    find.byKey(const ValueKey('oxro_field_loginEmail')),
+    email,
+  );
+  await tester.enterText(
+    find.byKey(const ValueKey('oxro_field_loginPassword')),
+    'secret123',
+  );
+  await tester.pump();
+
+  await tapCta(tester, 'Sign In');
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pump();
+
+  await tester.tap(find.text('Send code'));
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester.pump();
+
+  expect(find.text('Verify your email'), findsOneWidget);
+
+  await enterOtp(tester, otp);
+  await tapCta(tester, 'Verify & Continue');
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester.pump();
+  await tester.pumpAndSettle();
+}
+
 Future<void> completeLoginOtp(WidgetTester tester) async {
   await tester.pumpWidget(
     bareApp(const LoginScreen(repository: MockAuthRepository())),
   );
   await tester.pump();
-  await tester.enterText(
-    find.byType(TextFormField).first,
-    'owner@restobite.in',
-  );
-  await tester.pump();
-  await tester.tap(find.widgetWithText(FilledButton, 'Login'));
-  await tester.pump(const Duration(milliseconds: 100));
-  await tester.pump(const Duration(seconds: 1));
-  await tester.pump();
+  await loginWithOtp(tester);
+}
 
-  final boxes = find.byWidgetPredicate(
-    (w) => w is TextField && w.keyboardType == TextInputType.number,
-  );
-  for (var i = 0; i < 6; i++) {
-    await tester.enterText(boxes.at(i), '7');
-    await tester.pump();
-  }
-  await tester.pump(const Duration(seconds: 1));
+/// Selects a service card (0 = both, 1 = delivery only, 2 = dining only)
+/// and continues to the business-details step.
+Future<void> chooseServiceAndContinue(WidgetTester tester, int index) async {
+  final card = find.byKey(ValueKey('oxro_service_$index'));
+  expect(card, findsOneWidget);
+  await tester.ensureVisible(card);
+  await tester.pump();
+  await tester.tap(card);
+  await tester.pump(const Duration(milliseconds: 300));
+
+  await tapCta(tester, 'Continue to Verification');
+  await tester.pump(const Duration(milliseconds: 600));
   await tester.pump();
   await tester.pumpAndSettle();
 }
@@ -92,10 +143,10 @@ void main() {
         await tester.pump();
 
         expect(find.text('Welcome Back!'), findsOneWidget);
-        expect(find.text('Create a new account?'), findsOneWidget);
+        expect(find.text('Create Account'), findsOneWidget);
         expect(find.text('Continue with Google'), findsOneWidget);
-        expect(find.text('Password'), findsNothing);
-        expect(find.text('Forgot Password?'), findsNothing);
+        expect(find.text('Password'), findsOneWidget);
+        expect(find.text('Forgot Password?'), findsOneWidget);
       },
     );
 
@@ -107,39 +158,62 @@ void main() {
           bareApp(const LoginScreen(repository: MockAuthRepository())),
         );
         await tester.pump();
-        await tester.tap(find.text('Create a new account?'));
+        final createAccount = find.text('Create Account');
+        await tester.ensureVisible(createAccount);
+        await tester.pump();
+        await tester.tap(createAccount);
         await tester.pump();
         await tester.pumpAndSettle();
 
-        expect(find.text('Create Your Account'), findsOneWidget);
+        expect(find.text('Create Account'), findsWidgets);
+        expect(
+          find.text('Set up your restaurant partner account'),
+          findsOneWidget,
+        );
         expect(find.text('Restaurant Name'), findsOneWidget);
       },
     );
   }
 
-  testWidgets('Login stays disabled until the email is valid', (tester) async {
-    setViewSize(tester, const Size(360, 800));
-    await tester.pumpWidget(
-      bareApp(const LoginScreen(repository: MockAuthRepository())),
-    );
-    await tester.pump();
+  testWidgets(
+    'Login with invalid email does not send OTP; valid email reaches verification',
+    (tester) async {
+      setViewSize(tester, const Size(360, 800));
+      await tester.pumpWidget(
+        bareApp(const LoginScreen(repository: MockAuthRepository())),
+      );
+      await tester.pump();
 
-    await tester.enterText(find.byType(TextFormField).first, 'not-an-email');
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Login'));
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Check your inbox'), findsNothing);
+      await tester.enterText(
+        find.byKey(const ValueKey('oxro_field_loginEmail')),
+        'not-an-email',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('oxro_field_loginPassword')),
+        'secret123',
+      );
+      await tester.pump();
+      await tapCta(tester, 'Sign In');
+      await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.enterText(
-      find.byType(TextFormField).first,
-      'owner@restobite.in',
-    );
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Login'));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-    expect(find.text('Verify your email'), findsOneWidget);
-  });
+      expect(find.text('Verify your email'), findsNothing);
+      expect(find.text('Enter a valid email address'), findsWidgets);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('oxro_field_loginEmail')),
+        'owner@restobite.in',
+      );
+      await tester.pump();
+      await tapCta(tester, 'Sign In');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      await tester.tap(find.text('Send code'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+
+      expect(find.text('Verify your email'), findsOneWidget);
+    },
+  );
 
   testWidgets('Login with OTP reaches service selection with mock repository', (
     tester,
@@ -151,53 +225,27 @@ void main() {
     );
     await tester.pump();
 
-    await tester.enterText(
-      find.byType(TextFormField).first,
-      'owner@restobite.in',
-    );
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Login'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-
-    expect(find.text('Verify your email'), findsOneWidget);
-
-    final boxes = find.byWidgetPredicate(
-      (w) => w is TextField && w.keyboardType == TextInputType.number,
-    );
-    expect(boxes, findsNWidgets(6));
-    for (var i = 0; i < 6; i++) {
-      await tester.enterText(boxes.at(i), '${(i + 3) % 10}');
-      await tester.pump();
-    }
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await loginWithOtp(tester);
 
     expect(
       find.text('Select the service you want to register for'),
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('register_delivery_only')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
+    await chooseServiceAndContinue(tester, 1);
 
-    expect(find.text('Restaurant Verification'), findsOneWidget);
-    expect(find.text('Restaurant Details'), findsOneWidget);
+    expect(find.text('Business & Owner Details'), findsOneWidget);
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('partner_service_type'), 'delivery_only');
   });
 
   for (final entry in {
-    'register_both': 'both',
-    'register_delivery_only': 'delivery_only',
-    'register_dining_only': 'dining_only',
+    'both': 0,
+    'delivery_only': 1,
+    'dining_only': 2,
   }.entries) {
-    testWidgets('Register Now (${entry.value}) saves type and opens KYC', (
+    testWidgets('Register Now (${entry.key}) saves type and opens KYC', (
       tester,
     ) async {
       setViewSize(tester, const Size(360, 800));
@@ -209,15 +257,11 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.ensureVisible(find.byKey(ValueKey(entry.key)));
-      await tester.tap(find.byKey(ValueKey(entry.key)));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
+      await chooseServiceAndContinue(tester, entry.value);
 
-      expect(find.text('Restaurant Verification'), findsOneWidget);
+      expect(find.text('Business & Owner Details'), findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('partner_service_type'), entry.value);
+      expect(prefs.getString('partner_service_type'), entry.key);
     });
   }
 
@@ -240,12 +284,15 @@ void main() {
     expect(find.text('Welcome Back!'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('profile_button')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Logout'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Logged Out'), findsOneWidget);
+
+    await tester.tap(find.text('Back to Login'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Welcome Back!'), findsOneWidget);
 
@@ -263,48 +310,50 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Create a new account?'));
+    final createAccount = find.text('Create Account');
+    await tester.ensureVisible(createAccount);
+    await tester.pump();
+    await tester.tap(createAccount);
     await tester.pump();
     await tester.pumpAndSettle();
 
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Ravi Sharma');
-    await tester.enterText(fields.at(1), 'ravi@royalkitchens.in');
-    await tester.enterText(fields.at(2), 'Royal Kitchens');
-    await tester.enterText(fields.at(3), '9876543210');
-    await tester.enterText(fields.at(4), 'Chennai');
-    await tester.pump();
+    Future<void> fill(String key, String value) async {
+      await tester.enterText(find.byKey(ValueKey('oxro_field_$key')), value);
+      await tester.pump();
+    }
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Create Account'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(seconds: 1));
+    await fill('owner', 'Ravi Sharma');
+    await fill('restaurant', 'Royal Kitchens');
+    await fill('email', 'ravi@royalkitchens.in');
+    await fill('phone', '9876543210');
+    await fill('city', 'Chennai');
+
+    await tapCta(tester, 'Create Account');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
     await tester.pumpAndSettle();
 
     expect(find.text('Verify your email'), findsOneWidget);
 
-    final boxes = find.byWidgetPredicate(
-      (w) => w is TextField && w.keyboardType == TextInputType.number,
-    );
-    expect(boxes, findsNWidgets(6));
-    for (var i = 0; i < 6; i++) {
-      await tester.enterText(boxes.at(i), '7');
-      await tester.pump();
-    }
-    await tester.pump(const Duration(seconds: 1));
+    await enterOtp(tester, '777777');
+    await tapCta(tester, 'Verify & Continue');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
     await tester.pumpAndSettle();
+
+    // Signup verification returns to the login screen; sign in with the
+    // same email to continue into service selection.
+    expect(find.text('Welcome Back!'), findsOneWidget);
+    await loginWithOtp(tester, email: 'ravi@royalkitchens.in');
 
     expect(
       find.text('Select the service you want to register for'),
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('register_both')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
+    await chooseServiceAndContinue(tester, 0);
 
-    expect(find.text('Restaurant Verification'), findsOneWidget);
-    expect(find.text('Restaurant Details'), findsOneWidget);
+    expect(find.text('Business & Owner Details'), findsOneWidget);
     expect(find.text('Welcome, Ravi Sharma'), findsNothing);
 
     final prefs = await SharedPreferences.getInstance();
@@ -323,32 +372,13 @@ void main() {
     );
     await tester.pump();
 
-    await tester.enterText(
-      find.byType(TextFormField).first,
-      'owner@restobite.in',
-    );
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Login'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-
-    final boxes = find.byWidgetPredicate(
-      (w) => w is TextField && w.keyboardType == TextInputType.number,
-    );
-    for (var i = 0; i < 6; i++) {
-      await tester.enterText(boxes.at(i), '7');
-      await tester.pump();
-    }
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await loginWithOtp(tester);
 
     expect(
       find.text('Select the service you want to register for'),
       findsNothing,
     );
-    expect(find.text('Restaurant Verification'), findsOneWidget);
+    expect(find.text('Business & Owner Details'), findsOneWidget);
   });
 
   testWidgets('Google button shows configuration message when not configured', (
@@ -360,8 +390,11 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Continue with Google'));
+    final googleButton = find.text('Continue with Google');
+    await tester.ensureVisible(googleButton);
     await tester.pump();
+    await tester.tap(googleButton);
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
 
     expect(find.textContaining('not configured'), findsOneWidget);

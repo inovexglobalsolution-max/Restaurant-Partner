@@ -228,6 +228,7 @@ class _OxroPartnerOnboardingState extends State<OxroPartnerOnboarding> with Sing
       await _saveLoginEmail(email);
       if (!mounted) return;
       c('loginPassword').clear();
+      _loginOtp = true;
       go(PartnerScreen.verifyEmail);
       if (forgot && mounted) msg('Reset code sent. Enter the code to sign in.');
     });
@@ -534,8 +535,8 @@ class _OxroPartnerOnboardingState extends State<OxroPartnerOnboarding> with Sing
                           side: const BorderSide(color: Color(0xCCC4C5DA)), shape: const StadiumBorder(),
                           padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12)),
                         child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          _GoogleMark(), SizedBox(width: 10), Text('Continue with Google',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500))])),delay:300),
+                          _GoogleMark(), SizedBox(width: 10), Flexible(child: Text('Continue with Google', maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)))])),delay:300),
                       const SizedBox(height: 10),
                       glide(demoButton(),delay:320),
                       const SizedBox(height: 8),
@@ -555,7 +556,7 @@ class _OxroPartnerOnboardingState extends State<OxroPartnerOnboarding> with Sing
       ),
     );
   });
-  Widget create()=>sheet(title:'Create Account',subtitle:'Set up your restaurant partner account',art:'restaurant_storefront.png',children:[field('owner','Owner / Manager Name *',icon:Icons.person_outline),field('restaurant','Restaurant Name *',icon:Icons.storefront),field('email','Email Address *',icon:Icons.mail_outline,keyboard:TextInputType.emailAddress,check:emailCheck),field('phone','Phone Number *',icon:Icons.call,keyboard:TextInputType.phone,check:(v)=>RegExp(r'^[6-9]\d{9}$').hasMatch(v??'')?null:'Enter a valid 10-digit mobile number'),field('city','City *'),cta('Create Account',sendCode),Row(mainAxisAlignment:MainAxisAlignment.center,children:[const Text('Already have an account?',style:TextStyle(fontSize:12)),TextButton(onPressed:()=>go(PartnerScreen.login),child:const Text('Sign in'))])]);
+  Widget create()=>sheet(title:'Create Account',subtitle:'Set up your restaurant partner account',art:'restaurant_storefront.png',children:[field('owner','Owner / Manager Name *',icon:Icons.person_outline),field('restaurant','Restaurant Name *',icon:Icons.storefront),field('email','Email Address *',icon:Icons.mail_outline,keyboard:TextInputType.emailAddress,check:emailCheck),field('phone','Phone Number *',icon:Icons.call,keyboard:TextInputType.phone,check:(v)=>RegExp(r'^[6-9]\d{9}$').hasMatch(v??'')?null:'Enter a valid 10-digit mobile number'),field('city','City *'),cta('Create Account',sendCode),Row(mainAxisAlignment:MainAxisAlignment.center,children:[const Flexible(child:Text('Already have an account?',style:TextStyle(fontSize:12),maxLines:1,overflow:TextOverflow.ellipsis)),TextButton(onPressed:()=>go(PartnerScreen.login),child:const Text('Sign in'))])]);
   Widget otpEntry()=>FormField<String>(
     key:const ValueKey('oxro_field_otp'),
     initialValue:val('otp'),
@@ -570,7 +571,7 @@ class _OxroPartnerOnboardingState extends State<OxroPartnerOnboarding> with Sing
       if(state.hasError)Padding(padding:const EdgeInsets.only(top:6),child:Text(state.errorText!,style:const TextStyle(color:Color(0xFFBA1A1A),fontSize:12))),
     ]));
   Widget otp()=>sheet(title:'Verify your email',subtitle:'Enter the 6-digit verification code sent to',art:'email_verification.png',children:[
-    Center(child:Material(color:const Color(0xFFFFDBC8),borderRadius:BorderRadius.circular(99),child:InkWell(borderRadius:BorderRadius.circular(99),onTap:busy?null:()=>go(_loginOtp?PartnerScreen.login:PartnerScreen.createAccount),child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.mail_outline,color:Color(0xFF321200),size:14),const SizedBox(width:6),Flexible(child:Text(val('email'),style:const TextStyle(fontSize:13,color:Color(0xFF321200),fontWeight:FontWeight.w500))),const SizedBox(width:6),const Icon(Icons.edit_outlined,size:13,color:Color(0xFF321200))]))))),
+    Center(child:Material(color:const Color(0xFFFFDBC8),borderRadius:BorderRadius.circular(99),child:InkWell(borderRadius:BorderRadius.circular(99),onTap:busy?null:()=>go(_loginOtp?PartnerScreen.login:PartnerScreen.createAccount),child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.mail_outline,color:Color(0xFF321200),size:14),const SizedBox(width:6),Flexible(child:Text(_loginOtp ? val('loginEmail') : val('email'), style:const TextStyle(fontSize:13,color:Color(0xFF321200),fontWeight:FontWeight.w500))),const SizedBox(width:6),const Icon(Icons.edit_outlined,size:13,color:Color(0xFF321200))]))))),
     const SizedBox(height:18),otpEntry(),const SizedBox(height:8),
     TextButton(onPressed:_resendIn>0||busy?null:resend,child:Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.schedule,size:18,color:_brown),const SizedBox(width:6),Text(_resendIn>0?'Resend code in 00:${_resendIn.toString().padLeft(2,'0')}':'Resend code',style:const TextStyle(color:_muted,fontSize:12))])),
     if(_demoAuthNavigation)const Text('Demo preview: tap Verify & Continue without entering an OTP.',style:TextStyle(fontSize:12,color:_muted)),

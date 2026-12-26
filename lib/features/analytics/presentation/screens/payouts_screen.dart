@@ -281,7 +281,7 @@ class _PayoutsScreenState extends State<PayoutsScreen> {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: const Color(0xFF93C5FD).withValues(alpha: .55)),
         ),
-        child: const Row(
+        child: const FittedBox(fit: BoxFit.scaleDown, child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.download_rounded, size: 13, color: Color(0xFFBAE6FD)),
@@ -297,7 +297,7 @@ class _PayoutsScreenState extends State<PayoutsScreen> {
               ),
             ),
           ],
-        ),
+        )),
       ),
     ),
   );

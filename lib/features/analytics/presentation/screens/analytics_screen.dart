@@ -109,7 +109,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         OxroHeroHeader(
           title: 'Analytics',
           subtitle: _data.subtitle,
-          leading: IconButton(onPressed: () => Navigator.pushNamed(context, '/home'), icon: const Icon(Icons.arrow_back_rounded, color: Colors.white)),
+          leading: IconButton(onPressed: () => Navigator.pushNamed(context, '/home'), icon: const Icon(Icons.arrow_back, color: Colors.white)),
           trailing: _historyHeaderAction(),
           bottom: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _choiceRow(['Today', '7 Days', '30 Days'], _period == 'today' ? 'Today' : _period == 'week' ? '7 Days' : '30 Days', (value) => _setPeriod(value == 'Today' ? 'today' : value == '7 Days' ? 'week' : 'month'), dark: true),
@@ -205,7 +205,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: const Color(0xFF93C5FD).withValues(alpha: .55)),
             ),
-            child: const Row(
+            child: const FittedBox(fit: BoxFit.scaleDown, child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -218,7 +218,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                   style: TextStyle(color: Color(0xFFBAE6FD), fontSize: 10, fontWeight: FontWeight.w900),
                 ),
               ],
-            ),
+            )),
           ),
         ),
       );

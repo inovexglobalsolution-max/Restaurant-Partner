@@ -28,11 +28,17 @@ void main() {
     final email = find.byKey(const ValueKey('oxro_field_loginEmail'));
     await tester.ensureVisible(email);
     await tester.enterText(email, 'owner@example.com');
-    final send = find.byKey(const ValueKey('oxro_cta_Send Login OTP'));
-    await tester.ensureVisible(send);
-    await tester.tap(send);
+    await tester.enterText(find.byKey(const ValueKey('oxro_field_loginPassword')), 'secret123');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    final signIn = find.byKey(const ValueKey('oxro_cta_Sign In'));
+    await tester.ensureVisible(signIn);
+    await tester.pump();
+    await tester.tap(signIn);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.tap(find.text('Send code'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
     expect(find.text('Verify your email'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
@@ -84,6 +90,6 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: DocumentationVerificationScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Business & Owner Details'), findsOneWidget);
-    expect(find.text('1/6'), findsOneWidget);
+    expect(find.text('1/7'), findsOneWidget);
   });
 }

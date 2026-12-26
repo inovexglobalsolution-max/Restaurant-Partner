@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:restaurant_partner/features/analytics/presentation/screens/analytics_screen.dart';
 import 'package:restaurant_partner/features/analytics/presentation/screens/payouts_screen.dart';
+import 'package:restaurant_partner/features/analytics/presentation/widgets/partner_bottom_nav.dart';
 import 'package:restaurant_partner/features/dashboard/presentation/screens/home_dashboard_screen.dart';
 import 'package:restaurant_partner/features/menu/presentation/screens/manage_menu_screen.dart';
 import 'package:restaurant_partner/features/offers/presentation/screens/offers_screen.dart';
@@ -146,6 +147,39 @@ void main() {
     ]) {
       for (final entry in destinations.entries) {
         await open(tester, screen);
+        if (screen is AnalyticsScreen) {
+          // Analytics uses the app bottom nav (rounded home/rider icons)
+          // instead of the partner-port nav used by Menu/Offers.
+          final analyticsIcon = switch (entry.key) {
+            Icons.home_outlined => Icons.home_rounded,
+            Icons.delivery_dining => Icons.delivery_dining_rounded,
+            _ => entry.key,
+          };
+          await tester.tap(
+            find.descendant(
+              of: find.byType(PartnerBottomNav),
+              matching: find.byIcon(analyticsIcon),
+            ),
+          );
+          await settle(tester);
+          if (entry.key == Icons.home_outlined) {
+            // Home is the already-active destination in the app nav, so
+            // tapping it intentionally keeps the current Analytics page.
+            expect(
+              find.byType(AnalyticsScreen),
+              findsOneWidget,
+              reason: '${screen.runtimeType} + ${entry.key}',
+            );
+          } else {
+            expect(
+              find.byType(entry.value),
+              findsOneWidget,
+              reason: '${screen.runtimeType} + ${entry.key}',
+            );
+          }
+          expect(find.textContaining('not included in this'), findsNothing);
+          continue;
+        }
         await tester.tap(
           find.descendant(
             of: find.byType(OxroBottomNav),

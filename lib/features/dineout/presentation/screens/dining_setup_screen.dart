@@ -152,7 +152,6 @@ class _DiningSetupScreenState extends State<DiningSetupScreen> {
           ),
           itemBuilder: (context, index) {
             final table = visible[index];
-            final tableIndex = store.tables.indexOf(table);
             final active = table.active;
             return Container(
               padding: const EdgeInsets.all(11),
