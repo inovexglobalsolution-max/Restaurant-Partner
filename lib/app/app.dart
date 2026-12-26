@@ -21,7 +21,11 @@ class RestaurantPartnerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => DineOutStore()),
+        ChangeNotifierProvider(create: (_) {
+          final store = DineOutStore();
+          store.syncFromApi();
+          return store;
+        }),
         ChangeNotifierProvider(create: (_) => DeliveryOrdersStore()),
       ],
       child: MaterialApp(

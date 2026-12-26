@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../app/api/partner_api.dart';
 import '../data/dineout_models.dart';
 
 class DineOutStore extends ChangeNotifier {
@@ -530,6 +532,115 @@ class DineOutStore extends ChangeNotifier {
   }
   void deleteOffer(DiningOffer offer) { if (offers.length > 1) offers.remove(offer); _markSetupDirty(); }
   void markSetupSaved() { _setupDirty = false; notifyListeners(); }
+
+  /// Best-effort sync from partner dineout backend. Keeps local seed/fallback
+  /// state when the API is unavailable or unauthenticated.
+  Future<void> syncFromApi() async {
+    try {
+      final setup = await PartnerApi.get('/partner/v1/dineout/setup');
+      final body = setup.body;
+      final settings = body['settings'];
+      if (settings is Map) {
+        final s = Map<String, dynamic>.from(settings);
+        masterLive = s['masterLive'] is bool ? s['masterLive'] as bool : masterLive;
+        accepting = masterLive;
+        if (s['walkInBuffer'] is bool) walkInBuffer = s['walkInBuffer'] as bool;
+        if (s['preOrderEnabled'] is bool) preOrderEnabled = s['preOrderEnabled'] as bool;
+        if (s['confirmMode'] is String) confirmMode = s['confirmMode'] as String;
+        if (s['holdTime'] is num) holdTime = (s['holdTime'] as num).toInt();
+        if (s['maxParty'] is num) maxParty = (s['maxParty'] as num).toInt();
+        if (s['zoneFilter'] is String) zoneFilter = s['zoneFilter'] as String;
+      }
+      final t = body['tables'];
+      if (t is List && t.isNotEmpty) {
+        final parsed = <DiningTable>[];
+        for (final row in t) {
+          if (row is! Map) continue;
+          final id = row['id']?.toString() ?? '';
+          if (id.isEmpty) continue;
+          final seats = row['seats'] is num ? (row['seats'] as num).toInt() : 4;
+          final zone = row['zone']?.toString() ?? 'Main Hall';
+          final status = row['status']?.toString() ?? 'free';
+          final active = row['active'] is bool ? row['active'] as bool : true;
+          parsed.add(DiningTable(id: id, seats: seats < 1 ? 4 : seats, zone: zone, status: status, active: active));
+        }
+        if (parsed.isNotEmpty) { tables..clear()..addAll(parsed); }
+      }
+      final sh = body['shifts'];
+      if (sh is List && sh.isNotEmpty) {
+        final parsed = <DiningShift>[];
+        for (final row in sh) {
+          if (row is! Map) continue;
+          final name = row['name']?.toString() ?? '';
+          final start = row['start']?.toString() ?? '';
+          final end = row['end']?.toString() ?? '';
+          if (name.isEmpty || start.isEmpty || end.isEmpty) continue;
+          parsed.add(DiningShift(name: name, start: start, end: end, open: row['open'] is bool ? row['open'] as bool : true, tables: row['tables'] is num ? (row['tables'] as num).toInt() : 8));
+        }
+        if (parsed.isNotEmpty) { shifts..clear()..addAll(parsed); }
+      }
+      final of = body['offers'];
+      if (of is List && of.isNotEmpty) {
+        final parsed = <DiningOffer>[];
+        for (final row in of) {
+          if (row is! Map) continue;
+          final title = row['title']?.toString() ?? '';
+          if (title.isEmpty) continue;
+          parsed.add(DiningOffer(title: title, hours: row['hours']?.toString() ?? 'All Dining Hours', minBill: row['minBill']?.toString() ?? 'No Min Bill', active: row['active'] is bool ? row['active'] as bool : true));
+        }
+        if (parsed.isNotEmpty) { offers..clear()..addAll(parsed); }
+      }
+
+      try {
+        final bRes = await PartnerApi.get('/partner/v1/dineout/bookings');
+        final b = bRes.body['bookings'];
+        if (b is List && b.isNotEmpty) {
+          final parsed = <Booking>[];
+          for (final row in b) {
+            if (row is! Map) continue;
+            final dishesRaw = row['dishes'];
+            final dishes = <BookingDish>[];
+            if (dishesRaw is List) {
+              for (final d in dishesRaw) {
+                if (d is! Map) continue;
+                dishes.add(BookingDish(name: d['name']?.toString() ?? '', qty: d['qty'] is num ? (d['qty'] as num).toInt() : 0, price: d['price'] is num ? (d['price'] as num).toInt() : 0, veg: d['veg'] == true));
+              }
+            }
+            parsed.add(Booking(id: row['id']?.toString() ?? '', tableId: row['tableId']?.toString() ?? '', guestName: row['guestName']?.toString() ?? '', phone: row['phone']?.toString() ?? '', guests: row['guests'] is num ? (row['guests'] as num).toInt() : 0, time: row['time']?.toString() ?? '', slotRange: row['slotRange']?.toString() ?? '', eta: row['eta']?.toString() ?? '', status: row['status']?.toString() ?? 'New Request', offer: row['offer']?.toString() ?? 'None', tier: row['tier']?.toString() ?? 'Regular', history: row['history']?.toString() ?? '', zone: row['zone']?.toString() ?? 'Main Hall', diet: row['diet']?.toString() ?? 'No Diet', notes: row['notes']?.toString() ?? '', dishes: dishes));
+          }
+          if (parsed.isNotEmpty) { bookings..clear()..addAll(parsed); }
+        }
+      } catch (_) {}
+
+      try {
+        final oRes = await PartnerApi.get('/partner/v1/dineout/orders');
+        final o = oRes.body['orders'];
+        if (o is List && o.isNotEmpty) {
+          final parsed = <DiningOrder>[];
+          for (final row in o) {
+            if (row is! Map) continue;
+            final itemsRaw = row['items'];
+            final items = <OrderLine>[];
+            if (itemsRaw is List) {
+              for (final it in itemsRaw) {
+                if (it is! Map) continue;
+                items.add(OrderLine(id: it['id']?.toString() ?? '', name: it['name']?.toString() ?? '', qty: it['qty'] is num ? (it['qty'] as num).toInt() : 0, rate: it['rate'] is num ? (it['rate'] as num).toInt() : 0, regularRate: it['regularRate'] is num ? (it['regularRate'] as num).toInt() : 0, veg: it['veg'] == true, category: it['category']?.toString() ?? '', status: it['status']?.toString() ?? 'Preparing', isAddon: it['isAddon'] == true, pendingAddonQty: it['pendingAddonQty'] is num ? (it['pendingAddonQty'] as num).toInt() : 0));
+              }
+            }
+            parsed.add(DiningOrder(tableId: row['tableId']?.toString() ?? '', guestName: row['guestName']?.toString() ?? '', guests: row['guests'] is num ? (row['guests'] as num).toInt() : 0, source: row['source']?.toString() ?? '', items: items, kitchenStage: row['kitchenStage']?.toString() ?? 'Preparing')
+              ..paymentRequested = row['paymentRequested'] == true
+              ..offerApplied = row['offerApplied'] != false);
+          }
+          if (parsed.isNotEmpty) { activeOrders..clear()..addAll(parsed); }
+        }
+      } catch (_) {}
+
+      _setupDirty = false;
+      notifyListeners();
+    } catch (_) {
+      // Keep local seed/fallback state when backend is unavailable.
+    }
+  }
 }
 
 class TimeOfDayLabel {

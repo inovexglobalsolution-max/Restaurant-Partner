@@ -64,6 +64,7 @@ const partnerOpenStatusRoutes = require('./routes/partnerOpenStatus');
 const partnerVerificationRoutes = require('./routes/partnerVerification');
 const partnerBankChangeRoutes = require('./routes/partnerBankChange');
 const partnerPayoutsRoutes = require('./routes/partnerPayouts');
+const partnerDineoutRoutes = require('./routes/partnerDineout');
 
 app.use('/health', healthRoutes);
 app.use('/orders', ordersRoutes);
@@ -102,6 +103,7 @@ app.use('/partner/v1/restaurant', partnerOpenStatusRoutes);
 app.use('/partner/v1', partnerVerificationRoutes);
 app.use('/partner/v1', partnerBankChangeRoutes);
 app.use('/partner/v1', partnerPayoutsRoutes);
+app.use('/partner/v1/dineout', partnerDineoutRoutes);
 // order tracking endpoints — orders/:id/tracking, messages, instructions, assignment
 app.use('/', trackingRoutes);
 app.use('/delivery-partners', deliveryPartnerRoutes);
