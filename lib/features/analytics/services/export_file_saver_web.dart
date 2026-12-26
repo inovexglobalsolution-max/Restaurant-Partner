@@ -1,6 +1,8 @@
 import 'dart:async';
-import 'dart:html' as html;
+import 'dart:js_interop';
 import 'dart:typed_data';
+
+import 'package:web/web.dart' as web;
 
 Future<String?> saveExportFile({
   required String name,
@@ -14,9 +16,13 @@ Future<String?> saveExportFile({
     throw StateError('The generated $extension file is empty.');
   }
 
-  final blob = html.Blob(<Object>[bytes], mimeType);
-  final objectUrl = html.Url.createObjectUrlFromBlob(blob);
-  final anchor = html.AnchorElement(href: objectUrl)
+  final blob = web.Blob(
+    [bytes.toJS].toJS,
+    web.BlobPropertyBag(type: mimeType),
+  );
+  final objectUrl = web.URL.createObjectURL(blob);
+  final anchor = web.HTMLAnchorElement()
+    ..href = objectUrl
     ..download = fileName
     ..style.position = 'fixed'
     ..style.left = '-10000px'
@@ -25,9 +31,9 @@ Future<String?> saveExportFile({
     ..style.height = '1px'
     ..style.opacity = '0';
 
-  final body = html.document.body;
+  final body = web.document.body;
   if (body == null) {
-    html.Url.revokeObjectUrl(objectUrl);
+    web.URL.revokeObjectURL(objectUrl);
     throw StateError('The browser document is not ready to save files.');
   }
 
@@ -38,7 +44,7 @@ Future<String?> saveExportFile({
   // streaming the generated PDF before cleaning up the temporary resources.
   Timer(const Duration(seconds: 20), () {
     anchor.remove();
-    html.Url.revokeObjectUrl(objectUrl);
+    web.URL.revokeObjectURL(objectUrl);
   });
 
   // Browsers do not expose the local destination path for a download.
