@@ -214,7 +214,7 @@ class SectionHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(children: [
         Expanded(child: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: OxroDineoutTheme.navyMid))),
-        if (trailing != null) trailing!,
+        ?trailing,
       ]);
 }
 

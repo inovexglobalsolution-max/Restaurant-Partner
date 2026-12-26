@@ -73,7 +73,7 @@ class _TableOrderScreenState extends State<TableOrderScreen> {
                       : Image.asset(
                           _itemAsset(item)!,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
+                          errorBuilder: (_, _, _) => Container(
                             color: OxroDineoutTheme.paleBlue,
                             child: const Icon(Icons.restaurant),
                           ),

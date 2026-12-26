@@ -93,7 +93,7 @@ class _DiningSetupScreenState extends State<DiningSetupScreen> {
   Future<void> _save(BuildContext context, DineOutStore store) async {
     setState(() => _saving = true);
     final saved = await store.saveSetup();
-    if (!mounted) return;
+    if (!mounted || !context.mounted) return;
     setState(() => _saving = false);
     showAppMessage(
       context,

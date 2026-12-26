@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -110,7 +109,7 @@ class _TaxInvoiceScreenState extends State<TaxInvoiceScreen> {
       if (savedName == null || savedName.trim().isEmpty) {
         showAppMessage(context, 'Download cancelled');
       } else {
-        showAppMessage(context, 'PDF download started: ${_fileName}.pdf');
+        showAppMessage(context, 'PDF download started: $_fileName.pdf');
       }
     } catch (error) {
       if (mounted) showAppMessage(context, 'Unable to download invoice PDF: $error');
@@ -126,7 +125,7 @@ class _TaxInvoiceScreenState extends State<TaxInvoiceScreen> {
       final bytes = await _pdfBytes();
       if (bytes.isEmpty) throw StateError('Generated invoice PDF is empty.');
       await Printing.layoutPdf(
-        name: '${_fileName}.pdf',
+        name: '$_fileName.pdf',
         onLayout: (_) async => bytes,
       );
     } catch (error) {
@@ -371,7 +370,7 @@ class _TaxInvoiceScreenState extends State<TaxInvoiceScreen> {
                       width: 40,
                       height: 40,
                       fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const SizedBox(width: 40, height: 40, child: Center(child: Text('OXRO', style: TextStyle(fontSize: 8, fontWeight: FontWeight.w900)))),
+                      errorBuilder: (_, _, _) => const SizedBox(width: 40, height: 40, child: Center(child: Text('OXRO', style: TextStyle(fontSize: 8, fontWeight: FontWeight.w900)))),
                     ),
                     const SizedBox(width: 9),
                     const Expanded(
@@ -399,8 +398,8 @@ class _TaxInvoiceScreenState extends State<TaxInvoiceScreen> {
                 const _DashedDivider(),
                 const SizedBox(height: 8),
                 const Row(children: [
-                  Expanded(child: Text('ITEM x QTY', style: TextStyle(fontSize: 9, color: const Color(0xFF555555), fontWeight: FontWeight.w900))),
-                  Text('AMOUNT', style: TextStyle(fontSize: 9, color: const Color(0xFF555555), fontWeight: FontWeight.w900)),
+                  Expanded(child: Text('ITEM x QTY', style: TextStyle(fontSize: 9, color: Color(0xFF555555), fontWeight: FontWeight.w900))),
+                  Text('AMOUNT', style: TextStyle(fontSize: 9, color: Color(0xFF555555), fontWeight: FontWeight.w900)),
                 ]),
                 const SizedBox(height: 5),
                 if (data.items.isNotEmpty)
@@ -425,7 +424,7 @@ class _TaxInvoiceScreenState extends State<TaxInvoiceScreen> {
                   Text(inr(summary.grandTotal), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
                 ]),
                 const SizedBox(height: 7),
-                Align(alignment: Alignment.centerLeft, child: Text('Rupees ${_numberWords(summary.grandTotal)} Only', style: const TextStyle(fontSize: 8.7, color: const Color(0xFF555555), fontStyle: FontStyle.italic))),
+                Align(alignment: Alignment.centerLeft, child: Text('Rupees ${_numberWords(summary.grandTotal)} Only', style: const TextStyle(fontSize: 8.7, color: Color(0xFF555555), fontStyle: FontStyle.italic))),
                 const SizedBox(height: 9),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
@@ -433,9 +432,9 @@ class _TaxInvoiceScreenState extends State<TaxInvoiceScreen> {
                   child: Text(_paymentStamp(data), textAlign: TextAlign.center, style: TextStyle(fontSize: 8.8, fontWeight: FontWeight.w900, color: const Color(0xFF111111))),
                 ),
                 const SizedBox(height: 8),
-                const Text('*** TABLE COPY • THANK YOU ***', style: TextStyle(fontSize: 8.5, color: const Color(0xFF555555), fontWeight: FontWeight.w800)),
+                const Text('*** TABLE COPY • THANK YOU ***', style: TextStyle(fontSize: 8.5, color: Color(0xFF555555), fontWeight: FontWeight.w800)),
                 const SizedBox(height: 3),
-                const Text('Thank you for dining at Royal Kitchens!', textAlign: TextAlign.center, style: TextStyle(fontSize: 8.5, color: const Color(0xFF555555))),
+                const Text('Thank you for dining at Royal Kitchens!', textAlign: TextAlign.center, style: TextStyle(fontSize: 8.5, color: Color(0xFF555555))),
               ],
             ),
           ),

@@ -358,7 +358,7 @@ class _BillDishRow extends StatelessWidget {
                   : Image.asset(
                       asset,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
+                      errorBuilder: (_, _, _) => Container(
                         color: OxroDineoutTheme.paleBlue,
                         child: const Icon(Icons.restaurant),
                       ),
